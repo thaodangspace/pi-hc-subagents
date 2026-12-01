@@ -16,9 +16,8 @@ service v1, run persistence/recovery/retention, provider and result-adapter exte
 points, the release hardening checks, and an external-parent mode for pi sessions that
 were not started by `hc`.
 
-Release candidate: `pi-hc-subagents` 0.4.0. See [`SPEC.md`](./SPEC.md) for the contract,
-[`PLAN.md`](./PLAN.md) for the research record, and [`AGENTS.md`](./AGENTS.md) for the
-module map and invariants.
+Release candidate: `@thaodangspace/pi-hc-subagents` 0.4.0. See [`SPEC.md`](./SPEC.md) for the
+contract and [`AGENTS.md`](./AGENTS.md) for the module map and invariants.
 
 ## Requirements
 
@@ -28,6 +27,15 @@ module map and invariants.
 - a reachable core endpoint: run pi **inside** an `hc` terminal (`HC_TERMINAL_ID` and
   `HC_TERMINAL_SOCKET` set), or point it at a core socket from outside
   (`hc.socketPath` / `PI_HC_SUBAGENTS_SOCKET`, absolute)
+
+## Install
+
+The published package is scoped, because the unscoped `pi-hc-subagents` name on npm belongs to
+another maintainer:
+
+```bash
+npm install @thaodangspace/pi-hc-subagents
+```
 
 ## Install (development)
 
@@ -531,13 +539,25 @@ comparison needs no new instrumentation.
 
 ```bash
 npm pack --dry-run            # inspect the published file list
-npm pack                     # produce pi-hc-subagents-0.4.0.tgz
+npm pack                     # produce thaodangspace-pi-hc-subagents-0.4.0.tgz
+npm run test:package         # pack, install into a fixture, and load the extension from it
+npm run version:check        # manifest/name/files guards (accepts a vX.Y.Z tag)
 npm test && npm run test:contract && npm run test:integration
 ```
 
-CI runs typecheck, unit tests, and the pinned hc contract test on macOS and Linux (Node
-22 and 24), and integration tests on Linux when `hc` is available. The package loads via
-`pi.events`/`session_start`; there is no build step (TypeScript is loaded directly).
+Releases publish from CI, not from a laptop. `npm run version:bump -- patch|minor|major`
+(or an explicit `X.Y.Z`) bumps `package.json` and the lockfile; merge that into `main` and
+`.github/workflows/release.yml` publishes the version only if npm does not have it yet
+(otherwise the run is a no-op). Pushing a `vX.Y.Z` tag re-runs or repairs a release. The
+publish job sits behind the `npm-publish` environment, uses npm trusted publishing (OIDC)
+with `NPM_TOKEN` as the fallback, attests provenance, waits for the registry to serve the
+new version, then creates the tag and the GitHub release with the published tarball
+attached.
+
+CI runs typecheck, unit tests, the pinned hc contract test, and the packaging smoke test on
+macOS and Linux (Node 22 and 24), and integration tests on Linux when `hc` is available. The
+package loads via `pi.events`/`session_start`; there is no build step (TypeScript is loaded
+directly).
 
 ## Limitations
 

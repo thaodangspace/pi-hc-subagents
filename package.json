@@ -1,9 +1,20 @@
 {
-  "name": "pi-hc-subagents",
+  "name": "@thaodangspace/pi-hc-subagents",
   "version": "0.4.0",
   "description": "Delegate tasks to interactive pi subagents running in herdr-core terminals",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thaodangspace/pi-hc-subagents.git"
+  },
+  "homepage": "https://github.com/thaodangspace/pi-hc-subagents#readme",
+  "bugs": {
+    "url": "https://github.com/thaodangspace/pi-hc-subagents/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -19,7 +30,6 @@
     "agents",
     "README.md",
     "SPEC.md",
-    "PLAN.md",
     "AGENTS.md"
   ],
   "scripts": {
@@ -29,7 +39,10 @@
     "test:integration": "node --test test/integration/*.test.ts",
     "test:all": "npm run test && npm run test:contract && npm run test:integration",
     "bench": "node bench/run.ts",
-    "bench:report": "node bench/report.ts"
+    "bench:report": "node bench/report.ts",
+    "test:package": "bash scripts/package-smoke.sh",
+    "version:check": "node scripts/check-version.mjs",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.5.0",
