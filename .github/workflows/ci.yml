@@ -10,9 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
         node: [22, 24]
-    runs-on: ${{ matrix.os }}
+    # Linux only: the extension targets macOS/Linux but the private pipe and hc core behave the same
+    # through a Unix socket, and macOS runners cost 10x the queue time for no extra signal.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

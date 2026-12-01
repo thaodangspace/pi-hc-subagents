@@ -554,10 +554,9 @@ with `NPM_TOKEN` as the fallback, attests provenance, waits for the registry to 
 new version, then creates the tag and the GitHub release with the published tarball
 attached.
 
-CI runs typecheck, unit tests, the pinned hc contract test, and the packaging smoke test on
-macOS and Linux (Node 22 and 24), and integration tests on Linux when `hc` is available. The
-package loads via `pi.events`/`session_start`; there is no build step (TypeScript is loaded
-directly).
+CI runs typecheck, unit tests, the pinned hc contract test, and the packaging smoke test on Linux
+(Node 22 and 24), and integration tests when `hc` is available. The package loads via
+`pi.events`/`session_start`; there is no build step (TypeScript is loaded directly).
 
 ## Limitations
 
