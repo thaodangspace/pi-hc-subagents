@@ -10,9 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
         node: [22, 24]
-    runs-on: ${{ matrix.os }}
+    # Linux only: the extension targets macOS/Linux but the private pipe and hc core behave the same
+    # through a Unix socket, and macOS runners cost 10x the queue time for no extra signal.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +21,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - run: node scripts/check-version.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:contract
@@ -70,34 +72,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm pack
-      - name: Install the tarball in a scratch directory and load the extension
-        run: |
-          set -euo pipefail
-          root="$PWD"
-          scratch="$(mktemp -d)"
-          cd "$scratch"
-          npm init -y >/dev/null
-          npm install "$root"/pi-hc-subagents-*.tgz --ignore-scripts
-          # Node refuses to strip TypeScript under node_modules, while pi loads
-          # extensions with its own TypeScript-aware loader. Copy the installed
-          # files one level up so this smoke test can still exercise the tarball
-          # contents with Node's type stripping.
-          cp -R node_modules/pi-hc-subagents ./packed-extension
-          node --experimental-strip-types --input-type=module -e '
-            const { default: extension } = await import("./packed-extension/index.ts");
-            const registrations = [];
-            const pi = {
-              on: (name) => { registrations.push(name); return () => {}; },
-              registerTool: (definition) => registrations.push(definition.name),
-              registerCommand: (name) => registrations.push(name),
-              registerMessageRenderer: () => {},
-              appendEntry: () => {},
-              sendMessage: () => {},
-            };
-            extension(pi);
-            if (!registrations.includes("hc-subagents") || !registrations.includes("session_start")) {
-              throw new Error("packed extension did not register its command and lifecycle handler");
-            }
-            console.log("packed extension loaded");
-          '
+      # Packs the tarball, installs it into a scratch directory, and loads the extension from
+      # node_modules, so a package that packs but does not load fails on the PR instead of at publish
+      # time. Shared with `.github/workflows/release.yml`.
+      - run: npm run test:package

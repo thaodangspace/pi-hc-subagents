@@ -18,6 +18,9 @@ npm test                 # unit tests (node:test)
 npm run test:contract    # pinned hc schema contract
 npm run test:integration # isolated hc core; skips when hc is unavailable
 npm run test:all
+npm run test:package      # pack, install into a fixture, load the extension from it
+npm run version:check     # manifest/tag/files guards (release gate)
+npm run version:bump -- patch   # release switch: bumps package.json + lockfile
 npm run bench            # opt-in live benchmark, requires BENCH_LIVE_MODEL=1 and BENCH_MODEL
 npm pack --dry-run
 ```
@@ -50,6 +53,10 @@ them at the developer's default core.
 | `test/contract` | Pinned `hc schema` contract and minimum-version guard. |
 | `test/integration` | Isolated real `hc` cores with fake or real children; the harness stops cores on exit/interrupt and prunes abandoned `hcit-*` roots. |
 | `bench/**` | Opt-in delegation benchmark: arms, fixtures, metrics, report, Docker image. |
+| `scripts/check-version.mjs` | Release guard: expected scoped name, tag match, `publishConfig`/`repository`/`files` sanity, and existence of every shipped path. |
+| `scripts/bump-version.mjs` | Release switch: `patch`/`minor`/`major`/explicit version into `package.json` plus the lockfile. |
+| `scripts/package-smoke.sh` | Packs the tarball, installs it into a scratch fixture, and loads the extension from it (CI + release). |
+| `.github/workflows/release.yml` | Tag/merge-driven npm publish: registry probe, gates, OIDC or `NPM_TOKEN` auth, registry wait, tag + GitHub release with the published tarball. |
 
 ## Invariants
 

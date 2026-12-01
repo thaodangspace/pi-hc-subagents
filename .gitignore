@@ -7,3 +7,4 @@ coverage/
 # Test fixture: a project-scoped agent dir must ship with the repo.
 !test/fixtures/agents/project/.pi/
 bench/results/
+*.tgz
