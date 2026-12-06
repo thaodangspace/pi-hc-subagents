@@ -22,6 +22,7 @@ import { RunPersistence, mergeSummaries, type PersistenceEntry } from "./src/run
 import { loadSummariesFromRunDirs, reconcileRuns } from "./src/runtime/reconcile.ts";
 import { cleanupExpiredRuns } from "./src/runtime/retention.ts";
 import { sweepFinishedTerminals } from "./src/runtime/terminal-sweep.ts";
+import { type Plan, selectLastPlan } from "./src/runtime/plan-store.ts";
 import {
   IntertoolServiceV1,
   READY_EVENT,
@@ -41,6 +42,7 @@ import { PiSessionResultAdapter } from "./src/child/pi-result-adapter.ts";
 import { ProviderRegistry, ResultAdapterRegistry } from "./src/intertool/adapters.ts";
 import { HcLocalProvider } from "./src/intertool/hc-local-provider.ts";
 import { registerControlTool } from "./src/tools/control-tool.ts";
+import { registerPlanTool, type PlanToolHost } from "./src/tools/plan-tool.ts";
 import { registerSpawnTool } from "./src/tools/spawn-tool.ts";
 import type { ToolSession } from "./src/tools/session.ts";
 
@@ -48,6 +50,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
   let runtime: ExtensionRuntime | null = null;
   let toolSession: ToolSession | null = null;
   let widget: HcSubagentsWidget | null = null;
+  let plan: Plan | null = null;
   let toolsRegistered = false;
   let setupNotified = false;
   let compacting = false;
@@ -61,6 +64,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
   registerHcSubagentsCommand(pi, {
     getSession: () => toolSession,
     getRuntime: () => runtime,
+    getPlan: () => plan,
   });
 
   function refreshWidget(): void {
@@ -68,6 +72,35 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     widget.refresh(
       toolSession.registry.listForParent(toolSession.runtime.parentSessionId, { includeFinished: false }),
     );
+  }
+
+  /**
+   * Push the current plan into the widget.
+   *
+   * `ui.plan: off` hides the block only; `hc_plan` keeps recording state so the
+   * plan is intact when the setting is turned back on.
+   */
+  function renderPlan(): void {
+    if (!widget) return;
+    widget.setPlan(runtime !== null && runtime.config.ui.plan === "off" ? null : plan);
+  }
+
+  /** The plan tool only exists while a session does; otherwise it fails closed. */
+  function planHost(): PlanToolHost | null {
+    if (!toolSession) return null;
+    return {
+      getPlan: () => plan,
+      setPlan: (next: Plan) => {
+        plan = next;
+        renderPlan();
+      },
+    };
+  }
+
+  /** Restore from the branch, so `/reload`, `-r`, and `/tree` keep the block. */
+  function restorePlan(ctx: ExtensionContext): void {
+    plan = selectLastPlan(ctx.sessionManager.getBranch());
+    renderPlan();
   }
 
   /**
@@ -144,6 +177,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     summarizerWarned = false;
     widget?.dispose();
     widget = null;
+    plan = null;
     toolSession = null;
     runtime = null;
     if (!current) return;
@@ -271,6 +305,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
       });
       widget.start();
     }
+    restorePlan(ctx);
     session.onRecordChange = () => refreshWidget();
 
     toolSession = session;
@@ -279,6 +314,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     if (!toolsRegistered) {
       registerSpawnTool(pi, () => toolSession, { exposure: runtime.config.exposure });
       registerControlTool(pi, () => toolSession, { exposure: runtime.config.exposure });
+      registerPlanTool(pi, planHost, { exposure: runtime.config.exposure });
       toolsRegistered = true;
     }
     refreshWidget();
@@ -316,6 +352,13 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     }
     // Tools are registered only after prerequisite checks. Never expose a tool
     // when the runtime is not ready.
+  });
+
+  // A tree navigation changes the branch, so the plan follows the branch that
+  // is now active instead of the one the block was rendered from.
+  pi.on("session_tree", async (_event, ctx) => {
+    if (!toolSession) return;
+    restorePlan(ctx);
   });
 
   // Fires every turn: a model switch or a lost credential is picked up before

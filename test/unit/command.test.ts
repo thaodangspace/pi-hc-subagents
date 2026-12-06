@@ -5,6 +5,7 @@ import test from "node:test";
 
 import type { NotificationSubscriptionState } from "../../src/child/pipe-transport.ts";
 import { DEFAULT_CONFIG } from "../../src/config/schema.ts";
+import type { Plan } from "../../src/runtime/plan-store.ts";
 import { Registry } from "../../src/runtime/registry.ts";
 import { modelFacingResult } from "../../src/runtime/result-format.ts";
 import { buildResultJson, writeResultFile } from "../../src/runtime/result-store.ts";
@@ -92,6 +93,7 @@ function harness(
     hub?: SettleHintHub;
     record?: boolean;
     recordOverrides?: Partial<SubagentRecord>;
+    plan?: Plan | null;
   } = {},
 ): {
   run: (args: string) => Promise<void>;
@@ -137,6 +139,7 @@ function harness(
   registerHcSubagentsCommand(pi as never, {
     getSession: () => session,
     getRuntime: () => runtime,
+    getPlan: () => options.plan ?? null,
   });
   const command = commands.get("hc-subagents");
   assert.ok(command, "the command is registered");
@@ -254,4 +257,38 @@ test("/hc-subagents result prints the persisted summary the model saw", async ()
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("/hc-subagents plan prints every item, not the bounded block", async () => {
+  const plan: Plan = {
+    items: Array.from({ length: 12 }, (_, index) => ({
+      title: `phase ${index + 1}`,
+      status: index < 10 ? ("done" as const) : index === 10 ? ("working" as const) : ("todo" as const),
+    })),
+  };
+  const harnessed = harness({ plan });
+  await harnessed.run("plan");
+  const message = harnessed.notifications.at(-1)?.message ?? "";
+  const lines = message.split("\n");
+  assert.equal(lines.length, 13);
+  assert.equal(lines[0], "plan 10/12 · ▸ working");
+  assert.equal(lines[1], "✓ 1 phase 1");
+  assert.equal(lines[11], "▸ 11 phase 11");
+  assert.equal(lines[12], "○ 12 phase 12");
+  assert.equal(message.includes("more"), false);
+});
+
+test("/hc-subagents plan reports an unset plan as info", async () => {
+  for (const plan of [null, { items: [] }] as const) {
+    const harnessed = harness({ plan });
+    await harnessed.run("plan");
+    assert.deepEqual(harnessed.notifications.at(-1), { message: "No plan set.", type: "info" });
+  }
+});
+
+test("/hc-subagents config reports ui.plan", async () => {
+  const harnessed = harness({ plan: null });
+  await harnessed.run("config");
+  assert.match(harnessed.notifications[0]?.message ?? "", /ui\.plan/);
+  assert.match(harnessed.notifications[0]?.message ?? "", /ui\.plan: on/);
 });

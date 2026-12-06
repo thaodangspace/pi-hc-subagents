@@ -1,20 +1,28 @@
 /**
  * Status widget and footer.
  *
- * One line per active child, at most six lines plus an overflow marker. Never
- * includes task or result text. Rendering is debounced to 250 ms and refreshed
- * once per second so elapsed durations stay current.
+ * One key holds two sections: the optional plan block (fed by `hc_plan`) and one
+ * line per active child, sharing a ten-line budget. Never includes task or
+ * result text. Rendering is debounced to 250 ms and refreshed once per second so
+ * elapsed durations stay current.
  *
  * The footer carries `ui.status`: nothing, the legacy `N active` count, or a
  * detail line that names the only running child or counts blocked children.
  */
 import type { UiStatusMode } from "../config/schema.ts";
+import { MAX_PLAN_LINES, formatPlanLines, type Plan } from "../runtime/plan-store.ts";
 import { formatDuration } from "../runtime/result-format.ts";
 import type { SubagentRecord } from "../runtime/types.ts";
 
 export const WIDGET_KEY = "hc-subagents";
 export const STATUS_KEY = "hc-subagents";
 export const MAX_WIDGET_LINES = 6;
+/**
+ * Hard ceiling for one widget key: pi truncates beyond `MAX_WIDGET_LINES` in
+ * its own renderer (`... (widget truncated)`), so the plan block and the child
+ * lines must share this budget.
+ */
+export const MAX_TOTAL_LINES = 10;
 const DEBOUNCE_MS = 250;
 const REFRESH_MS = 1_000;
 
@@ -45,6 +53,10 @@ function shortCwd(cwd: string): string {
   return `…/${parts.slice(-2).join("/")}`;
 }
 
+function truncateLine(line: string, width: number): string {
+  return line.length > width ? `${line.slice(0, Math.max(0, width - 1))}…` : line;
+}
+
 function horizontal(record: WidgetRecordLike): string {
   if (record.state === "blocked") {
     const kind = record.turns?.at(-1)?.blocked?.kind;
@@ -67,11 +79,46 @@ export function formatWidgetLines(
   const overflow = active.length - shown.length;
   const lines = shown.map((record) => {
     const duration = formatDuration(Math.max(0, now - Date.parse(record.createdAt)));
-    const line = `↳ ${record.agent}  ${record.state}  ${duration}  ${horizontal(record)}  ${shortCwd(record.cwd)}`;
-    return line.length > width ? `${line.slice(0, Math.max(0, width - 1))}…` : line;
+    return truncateLine(
+      `↳ ${record.agent}  ${record.state}  ${duration}  ${horizontal(record)}  ${shortCwd(record.cwd)}`,
+      width,
+    );
   });
   if (overflow > 0) lines.push(`+${overflow} more`);
   return lines;
+}
+
+export interface WidgetBlockOptions {
+  maxLines?: number;
+  width?: number;
+  now?: number;
+  /** Plan block cap; the child lines give up lines, never the plan. */
+  planMaxLines?: number;
+}
+
+/**
+ * One widget block: plan lines first, then one line per active child, inside a
+ * single `MAX_TOTAL_LINES` budget. A missing or empty plan is byte-identical to
+ * the plan-less widget.
+ */
+export function formatWidgetBlock(
+  records: readonly WidgetRecordLike[],
+  plan: Plan | null,
+  options: WidgetBlockOptions = {},
+): string[] {
+  const width = Math.max(20, options.width ?? 100);
+  const now = options.now ?? Date.now();
+  const planBudget = Math.max(1, Math.min(options.planMaxLines ?? MAX_PLAN_LINES, MAX_TOTAL_LINES - 1));
+  const planLines =
+    plan === null || plan.items.length === 0
+      ? []
+      : formatPlanLines(plan, { maxLines: planBudget }).map((line) => truncateLine(line, width));
+  const childBudget = Math.min(
+    Math.max(1, options.maxLines ?? MAX_WIDGET_LINES),
+    Math.max(1, MAX_TOTAL_LINES - planLines.length),
+  );
+  const childLines = formatWidgetLines(records, { maxLines: childBudget, width, now });
+  return [...planLines, ...childLines];
 }
 
 /** Status text stays far below the width of the footer; never task text. */
@@ -133,6 +180,7 @@ export class HcSubagentsWidget {
   readonly #intervalMs: number;
   readonly #statusMode: UiStatusMode;
   #records: readonly WidgetRecordLike[] = [];
+  #plan: Plan | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #interval: ReturnType<typeof setInterval> | null = null;
   #lastRender = 0;
@@ -160,8 +208,15 @@ export class HcSubagentsWidget {
     this.#render();
   }
 
+  /** Plan comes from `hc_plan`; `null` clears the block. */
+  setPlan(plan: Plan | null): void {
+    this.#plan = plan;
+    this.#render();
+  }
+
   clear(): void {
     this.#records = [];
+    this.#plan = null;
     if (this.#timer) {
       clearTimeout(this.#timer);
       this.#timer = null;
@@ -201,7 +256,7 @@ export class HcSubagentsWidget {
     this.#lastRender = now;
 
     const status = formatStatus(this.#records, { mode: this.#statusMode, now });
-    const lines = formatWidgetLines(this.#records, { width: this.#width(), now });
+    const lines = formatWidgetBlock(this.#records, this.#plan, { width: this.#width(), now });
     const serialized = lines.join("\n");
 
     try {

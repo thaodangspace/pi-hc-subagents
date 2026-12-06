@@ -36,3 +36,18 @@ test("src/core never imports the pi coding agent package", async () => {
   }
   assert.deepEqual(offenders, []);
 });
+
+test("plan-store stays pure: no pi import and no io", async () => {
+  const file = path.join(repoRoot, "src/runtime/plan-store.ts");
+  const text = await readFile(file, "utf8");
+  assert.equal(/from\s+["']@earendil-works\//.test(text), false, "no pi import");
+  assert.equal(/from\s+["']node:(fs|net|child_process|http|https)["']/.test(text), false, "no io");
+  assert.equal(/\bprocess\.env\b/.test(text), false, "no environment reads");
+});
+
+test("the plan tool is an adapter: no io and no screen parsing", async () => {
+  const file = path.join(repoRoot, "src/tools/plan-tool.ts");
+  const text = await readFile(file, "utf8");
+  assert.equal(/from\s+["']node:(fs|net|child_process|http|https)["']/.test(text), false, "no io");
+  assert.equal(text.includes("plan-store.ts"), true, "validates through plan-store");
+});

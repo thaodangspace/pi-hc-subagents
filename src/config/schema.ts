@@ -27,9 +27,19 @@ export type ResultSummarizerMode = "off" | "model";
  */
 export type UiStatusMode = "off" | "count" | "detail";
 
+/**
+ * Plan block visibility.
+ *
+ * `on` renders the plan above the editor whenever the model declared one;
+ * `off` hides the block only — `hc_plan` keeps recording so nothing is lost.
+ */
+export type UiPlanMode = "on" | "off";
+
 export interface UiConfig {
   /** Footer status verbosity; never carries task or result text. */
   status: UiStatusMode;
+  /** Plan block above the editor, fed by `hc_plan`. */
+  plan: UiPlanMode;
 }
 
 export interface IntertoolConfig {
@@ -108,6 +118,7 @@ export const DEFAULT_CONFIG: Readonly<HcSubagentsConfig> = Object.freeze({
   },
   ui: {
     status: "detail" as UiStatusMode,
+    plan: "on" as UiPlanMode,
   },
   hc: {
     socketPath: null,
@@ -142,6 +153,7 @@ const CLEANUP_POLICIES: readonly CleanupPolicy[] = ["keep", "remove"];
 const EXPOSURES: readonly Exposure[] = ["direct", "model-only"];
 const RESULT_SUMMARIZER_MODES: readonly ResultSummarizerMode[] = ["off", "model"];
 const UI_STATUS_MODES: readonly UiStatusMode[] = ["off", "count", "detail"];
+const UI_PLAN_MODES: readonly UiPlanMode[] = ["on", "off"];
 
 export function cloneDefaultConfig(): HcSubagentsConfig {
   return {
@@ -306,6 +318,19 @@ function validateUi(
         field: "ui.status",
         message: `expected one of ${UI_STATUS_MODES.join(", ")}`,
         value: status,
+      });
+    }
+  }
+  if ("plan" in value) {
+    const plan = value.plan;
+    if (typeof plan === "string" && (UI_PLAN_MODES as readonly string[]).includes(plan)) {
+      result.plan = plan as UiPlanMode;
+    } else {
+      warnings.push({
+        source,
+        field: "ui.plan",
+        message: `expected one of ${UI_PLAN_MODES.join(", ")}`,
+        value: plan,
       });
     }
   }

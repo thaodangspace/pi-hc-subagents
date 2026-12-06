@@ -1439,7 +1439,7 @@ Do not throw for expected failures (not found, blocked, timeout). Throw only for
 
 - Register tools as `direct` by default.
 - Config `exposure: "model-only" | "direct"` MUST be read once at registration. Changing it requires `/reload` or restart (same as pier).
-- Names: `hc_subagent`, `hc_subagent_control`. Do not register generic `subagent`/`task`.
+- Names: `hc_subagent`, `hc_subagent_control`, `hc_plan`. Do not register generic `subagent`/`task`.
 - In child mode (`PI_HC_SUBAGENT=1`), the extension MUST NOT register these tools. Also pass `--exclude-tools hc_subagent,hc_subagent_control` for defense in depth.
 
 ### 14.5 Field availability by milestone
@@ -1598,7 +1598,8 @@ When `ctx.hasUI`:
   - `count`: the legacy `N active`.
   - `off`: never set a status.
   The footer string is bounded (64 chars) and carries no task or result text.
-- Widget (above editor), one line per active child, max 6 lines; overflow `+N more`:
+- Widget (above editor), one line per active child, max 6 lines (fewer while the plan
+  block shares the budget, §17.2); overflow `+N more`:
   ```text
   ↳ reviewer   working   2m  gpt-6.1-sol  /repo
   ↳ scout      blocked   1m  permission   /repo
@@ -1610,19 +1611,62 @@ When `ctx.hasUI`:
   `background: false` — renders nothing above the editor for its whole run.
 - Do not include task text or result text in the widget.
 
-### 17.2 Renderers
+### 17.2 Plan block
+
+The plan block is a second section of the same widget key, rendered above the child lines.
+
+- Source of truth: the parent model, through the `hc_plan` tool. The extension never
+  advances an item on its own; a settled child does not mark its phase done.
+- `hc_plan({ items: [{ title, status }] })` replaces the whole list. `status` is
+  `todo | working | done`; exactly one `working` is allowed and a second one is a tool
+  error (the rendered plan is unchanged). `items: []` clears the block.
+- Bounds: at most 50 items, title 1..120 chars after collapsing whitespace and stripping
+  control characters, and at most 8 KiB of normalized JSON. Out-of-bounds input is a
+  validation error, never a silent truncation.
+- The tool answers with one bounded line (`plan 3/10 · ▸ 4 Add widget`, or `plan cleared`)
+  and never echoes the list back into the model's context. `details` carries `items` and
+  `counts`; a failed call carries no `items`.
+- Render budget: plan lines come first and cap at 5 (header + items + overflow); the child
+  lines cap at `10 - planLines` so the whole widget key never exceeds pi's
+  `MAX_WIDGET_LINES = 10`. A plan that is absent or empty is byte-identical to the
+  plan-less widget.
+- Window: start at the `working` item, else the last `done` item, else the first item, and
+  run forward. Nothing is inserted above the anchor. A list that fits entirely is shown in
+  full. The block is `1 header + 3 items + 1 marker`:
+  ```text
+  plan 9/20 · ▸ working
+  ▸ 10 Add pipe frame for todos
+  ○ 11 Tests for wake gate
+  ○ 12 Update README
+  +17 more
+  ```
+  The overflow count is `total - visible` (one number, done items included). Titles are
+  truncated to the terminal width, never wrapped.
+- Header marker: `▸ working` while an item is working, `done` when every item is done,
+  `idle` otherwise.
+- Restore: the plan is reconstructed from the newest `hc_plan` tool result on the active
+  branch at `session_start`, and again on `session_tree`, so `/reload`, `-r`, and `/tree`
+  keep the block. Only `message.details` is read, never `message.content`. The backward
+  scan is bounded to 500 entries.
+- `ui.plan: "off"` hides the block only; the tool keeps recording state.
+- Privacy: item titles appear in the widget and in `/hc-subagents plan` only. They are
+  never written to `run.json`, events, child persistence entries, or a result envelope.
+- `/hc-subagents plan` prints every item, uncapped by the widget budget.
+
+### 17.3 Renderers
 
 - `pi.registerMessageRenderer("hc-subagent-result", ...)`: compact card with agent/status/duration and result preview; expanded shows full result if available.
 - `pi.registerToolRenderer` or `renderResult` for `hc_subagent`/`hc_subagent_control`: show status icon, agent, terminal, duration, usage; expanded shows result.
 - Use theme colors; no custom TUI dependency beyond `@earendil-works/pi-tui` if needed.
 
-### 17.3 `/hc-subagents` command
+### 17.4 `/hc-subagents` command
 
 Actions (keep MVP small):
 
 ```text
 /hc-subagents                 list current children
 /hc-subagents list
+/hc-subagents plan            full declared plan with per-item status
 /hc-subagents attach <id>     print `hc attach ...`
 /hc-subagents result <id>     print final result
 /hc-subagents kill <id>
@@ -1637,11 +1681,11 @@ Actions (keep MVP small):
   paths (§16.1).
 - Do not implement a dashboard/overlay in MVP.
 
-### 17.4 Setup experience
+### 17.5 Setup experience
 
 If the extension is loaded outside an `hc` terminal:
 
-- Do NOT register `hc_subagent`/`hc_subagent_control`.
+- Do NOT register `hc_subagent`/`hc_subagent_control`/`hc_plan`.
 - Register `/hc-subagents` with a setup message:
   ```text
   hc-subagents requires pi to run inside a herdr-core terminal.
@@ -1728,7 +1772,8 @@ Default file contents:
     "includeTaskPreview": false
   },
   "ui": {
-    "status": "detail"                // "off" | "count" | "detail"
+    "status": "detail",               // "off" | "count" | "detail"
+    "plan": "on"                      // "on" | "off"; plan block above the editor
   },
   "hc": {
     "socketPath": null,
@@ -1766,6 +1811,8 @@ Env overrides (all optional):
 - `notify: "async"` makes background work useful.
 - `ui.status: "detail"` names the only running child (or counts blocked children) in one
   bounded footer line; `count` keeps the legacy `N active`, `off` writes no status.
+- `ui.plan: "on"` renders the plan block above the editor; `off` hides it while `hc_plan`
+  keeps recording (§17.2).
 - `resultSummarizer: "off"` keeps the deterministic digest: enabling it spends a second
   provider call and up to 10 s of settle latency for a smaller parent context, so the
   trade is opt-in and documented in §12.7.

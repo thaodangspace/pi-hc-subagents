@@ -40,11 +40,12 @@ them at the developer's default core.
 | `src/child/**` | Deterministic spawn plan, run paths, atomic files, command allowlist, session parsing, pipe protocol/transport, pi result adapter. |
 | `src/runtime/**` | Registry, scheduler, state machine, monitors, wake gate, settle-hint hub, agent catalog, persistence, reconciliation, retention, result publication, provider-aware run operations. |
 | `src/intertool/**` | Service v1, events, provider/result-adapter interfaces and registries, built-in local provider. |
-| `src/tools/**` | `hc_subagent` (single/batch/chain) and `hc_subagent_control` tools. No business logic beyond tool adapters. |
+| `src/tools/**` | `hc_subagent` (single/batch/chain), `hc_subagent_control`, and `hc_plan` tools. No business logic beyond tool adapters. |
 | `src/ui/**` | Widget/footer, renderers, `/hc-subagents` command. |
 | `src/runtime/settle-hints.ts` | Per-child settled-hint hub: one long-lived pipe subscription per child, bounded listener fan-out, de-dupe/staleness, and counters (no task/result text). |
 | `src/runtime/agent-catalog.ts` | Bounded agent name/description catalog injected through `before_agent_start`; lazy refresh, omitted in child mode. |
 | `src/runtime/wake-gate.ts` | Shared timer/wake/abort wait primitive used by monitors and synchronous waits; a hint shortens a wait but never decides a state. |
+| `src/runtime/plan-store.ts` | Plan state for the TUI block: `hc_plan` normalization/bounds, counts, the visible window, the bounded block, the tool ack, and branch restore. Pure: no pi import, no io, no clock; never advances an item by itself. |
 | `src/runtime/result-format.ts` | The single model-facing content boundary: handoff extraction, whole-line condensation, the 8 KiB/50 KiB budgets, and the result envelope; `details` flags describe the content it rendered. |
 | `src/runtime/summarizer.ts` | Opt-in, gated single-shot report summarizer: the gates, 128 KiB in / 4 KiB out, the 10 s deadline, one call per settled turn, and stable fallback codes. No pi import, no network, no filesystem. |
 | `src/runtime/summarizer-gateway.ts` | pi-facing summarizer adapter: model, auth lookup, and `generate` are injected, so this module imports no pi code; a missing model/auth yields `null` plus one warning. |
@@ -140,6 +141,7 @@ them at the developer's default core.
 | Intertool API/event | `src/intertool/service.ts`, `src/intertool/events.ts`, SPEC §19, README, tests |
 | Settle-hint wake path | frame `src/child/pipe-protocol.ts` / `child.ts`, transport `src/child/pipe-transport.ts`, hub `src/runtime/settle-hints.ts`, gate `src/runtime/wake-gate.ts`, call sites (`src/runtime/async-monitor.ts`, `src/child/wait-child.ts`, `src/runtime/run-background.ts`, `src/runtime/run-ops.ts`), tests |
 | Tool schema/UX | `src/tools/**`, `src/ui/**`, tests |
+| Plan block / `hc_plan` | `src/runtime/plan-store.ts`, `src/tools/plan-tool.ts`, `src/ui/widget.ts` (`formatWidgetBlock`), `index.ts` (restore + wiring), `src/config/schema.ts` (`ui.plan`), SPEC §17.2, tests |
 | Result budget / handoff contract | `src/runtime/result-format.ts`, `src/child/child-prompt.ts`, SPEC §12.6, tests |
 | Summarizer budget/prompt/gates | `src/runtime/summarizer.ts`, `src/runtime/summarizer-gateway.ts` (`SUMMARIZER_INSTRUCTIONS`), `src/runtime/result-format.ts` (summarized note), `index.ts` (gateway wiring), `test/unit/summarizer.test.ts`, `test/unit/summarizer-gateway.test.ts`, `test/unit/finalize-summarizer.test.ts`, SPEC §12.7 |
 | Benchmark arm/metric | `bench/arms.ts`, `bench/metrics.ts`, `bench/types.ts`, `test/unit/bench-metrics.test.ts` |
