@@ -8,6 +8,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 
 import { formatConfigDiagnostics } from "../config/config.ts";
 import { formatDuration } from "../runtime/result-format.ts";
+import { formatPlanAll, type Plan } from "../runtime/plan-store.ts";
 import { resolveChildId } from "../runtime/id-resolve.ts";
 import { readResultFile } from "../runtime/result-store.ts";
 import { cancelRecord } from "../runtime/run-ops.ts";
@@ -22,12 +23,15 @@ export const COMMAND_NAME = "hc-subagents";
 export interface CommandDeps {
   getSession: () => ToolSession | null;
   getRuntime: () => ExtensionRuntime | null;
+  /** The plan declared through `hc_plan`; absent means the block is disabled. */
+  getPlan: () => Plan | null;
 }
 
 const HELP_TEXT = [
-  "Usage: /hc-subagents [list|attach <id>|result <id>|kill <id>|config]",
+  "Usage: /hc-subagents [list|plan|attach <id>|result <id>|kill <id>|config]",
   "",
   "list         current children (default)",
+  "plan         the full declared plan with per-item status",
   "attach <id>  print the hc attach command",
   "result <id>  print the last settled result",
   "kill <id>    interrupt and kill a child",
@@ -112,6 +116,7 @@ export function registerHcSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps):
           "defaultMode": runtime.config.defaultMode,
           "wakeOnSettle": String(runtime.config.wakeOnSettle),
           "ui.status": runtime.config.ui.status,
+          "ui.plan": runtime.config.ui.plan,
           "retentionDays": String(runtime.config.retentionDays),
           "sweepFinishedTerminals": String(runtime.config.sweepFinishedTerminals),
           "intertool.exposeService": String(runtime.config.intertool.exposeService),
@@ -146,6 +151,17 @@ export function registerHcSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps):
             return;
           }
           ctx.ui.notify(listLines(records).join("\n"), "info");
+          return;
+        }
+        case "plan": {
+          // The command is the inspect view: every item, unlike the bounded block.
+          const plan = deps.getPlan();
+          const lines = plan === null ? [] : formatPlanAll(plan);
+          if (lines.length === 0) {
+            ctx.ui.notify("No plan set.", "info");
+            return;
+          }
+          ctx.ui.notify(lines.join("\n"), "info");
           return;
         }
         case "attach":

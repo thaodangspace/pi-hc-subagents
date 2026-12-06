@@ -3,10 +3,12 @@ import test from "node:test";
 
 import {
   HcSubagentsWidget,
+  MAX_TOTAL_LINES,
   STATUS_KEY,
   STATUS_MAX_CHARS,
   WIDGET_KEY,
   formatStatus,
+  formatWidgetBlock,
   formatWidgetLines,
   type WidgetRecordLike,
 } from "../../src/ui/widget.ts";
@@ -148,6 +150,71 @@ test("off mode never writes a status", () => {
   );
   widget.refresh([record()]);
   assert.equal(statuses.at(-1), undefined);
+  widget.dispose();
+});
+
+test("a missing or empty plan leaves the widget byte-identical", () => {
+  const records = [record(), record({ agent: "scout", createdAt: "2026-11-20T12:09:00.000Z" })];
+  const expected = formatWidgetLines(records, { width: 100, now: NOW });
+  assert.deepEqual(formatWidgetBlock(records, null, { width: 100, now: NOW }), expected);
+  assert.deepEqual(formatWidgetBlock(records, { items: [] }, { width: 100, now: NOW }), expected);
+});
+
+function planOf(count: number, workingAt: number) {
+  return {
+    items: Array.from({ length: count }, (_, index) => ({
+      title: `phase ${index + 1}`,
+      status: index < workingAt ? ("done" as const) : index === workingAt ? ("working" as const) : ("todo" as const),
+    })),
+  };
+}
+
+test("the plan block renders above the child lines", () => {
+  const lines = formatWidgetBlock([record()], planOf(10, 2), { width: 100, now: NOW });
+  assert.equal(lines.length, 6);
+  assert.equal(lines[0], "plan 2/10 · ▸ working");
+  assert.equal(lines[1], "▸ 3 phase 3");
+  assert.equal(lines[4], "+7 more");
+  assert.match(lines[5] ?? "", /^↳ reviewer {2}working/);
+});
+
+test("plan plus children never exceeds the total widget budget", () => {
+  const records = Array.from({ length: 9 }, (_, index) =>
+    record({ agent: `agent-${index}`, createdAt: `2026-11-20T12:0${index}:00.000Z` }),
+  );
+  const lines = formatWidgetBlock(records, planOf(20, 0), { width: 120, now: NOW });
+  assert.ok(lines.length <= MAX_TOTAL_LINES, `${lines.length} lines`);
+  assert.equal(lines[0], "plan 0/20 · ▸ working");
+  // Five plan lines leave five child lines, so the child overflow marker still appears.
+  assert.equal(lines.filter((line) => line.startsWith("↳")).length, 4);
+  assert.equal(lines.at(-1), "+5 more");
+});
+
+test("plan lines are truncated to the terminal width like child lines", () => {
+  const long = { items: [{ title: "a plan item title that is far too long for a narrow terminal", status: "working" as const }] };
+  const lines = formatWidgetBlock([], long, { width: 30, now: NOW });
+  assert.ok(lines.every((line) => line.length <= 30), lines.map((line) => line.length).join(","));
+  assert.match(lines[1] ?? "", /…$/);
+});
+
+test("setPlan renders the block and clear removes it", () => {
+  const rendered: Array<string[] | undefined> = [];
+  const widget = new HcSubagentsWidget(
+    {
+      setStatus() {},
+      setWidget(key: string, content: string[] | undefined) {
+        if (key === WIDGET_KEY) rendered.push(content);
+      },
+    },
+    { now: () => NOW, debounceMs: 0, statusMode: "off" },
+  );
+  widget.setPlan(planOf(3, 1));
+  assert.equal(rendered.at(-1)?.[0], "plan 1/3 · ▸ working");
+  widget.setPlan(null);
+  assert.equal(rendered.at(-1), undefined);
+  widget.setPlan(planOf(2, 0));
+  widget.clear();
+  assert.equal(rendered.at(-1), undefined);
   widget.dispose();
 });
 

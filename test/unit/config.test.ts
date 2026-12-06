@@ -42,7 +42,7 @@ test("defaults match the approved configuration", () => {
     emitEvents: true,
     includeTaskPreview: false,
   });
-  assert.deepEqual(DEFAULT_CONFIG.ui, { status: "detail" });
+  assert.deepEqual(DEFAULT_CONFIG.ui, { status: "detail", plan: "on" });
   assert.deepEqual(DEFAULT_CONFIG.hc, { socketPath: null, parentTerminal: null });
 });
 
@@ -178,10 +178,30 @@ test("ui.status accepts the three modes and warns otherwise", () => {
   assert.deepEqual(notAnObject.warnings.map((warning) => warning.field), ["ui"]);
 
   const merged = applyConfigLayer(cloneDefaultConfig(), { ui: { status: "count" } });
-  assert.deepEqual(merged.ui, { status: "count" });
+  assert.deepEqual(merged.ui, { status: "count", plan: "on" });
   const untouched = applyConfigLayer(cloneDefaultConfig(), {});
-  assert.deepEqual(untouched.ui, { status: "detail" });
+  assert.deepEqual(untouched.ui, { status: "detail", plan: "on" });
   assert.notEqual(untouched.ui, cloneDefaultConfig().ui);
+});
+
+test("ui.plan accepts on|off and warns otherwise", () => {
+  for (const plan of ["on", "off"] as const) {
+    const result = validateConfig({ ui: { plan } }, "project");
+    assert.deepEqual(result.value, { ui: { plan } });
+    assert.deepEqual(result.warnings, []);
+  }
+
+  const invalid = validateConfig({ ui: { plan: "full" } }, "global");
+  assert.deepEqual(invalid.value, { ui: {} });
+  assert.deepEqual(invalid.warnings.map((warning) => warning.field), ["ui.plan"]);
+
+  // A bad plan does not discard a valid status in the same layer.
+  const mixed = validateConfig({ ui: { status: "count", plan: true } }, "global");
+  assert.deepEqual(mixed.value, { ui: { status: "count" } });
+  assert.deepEqual(mixed.warnings.map((warning) => warning.field), ["ui.plan"]);
+
+  const merged = applyConfigLayer(cloneDefaultConfig(), { ui: { plan: "off" } });
+  assert.deepEqual(merged.ui, { status: "detail", plan: "off" });
 });
 
 test("validateConfig ignores unknown fields and deep-merges intertool", () => {

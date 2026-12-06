@@ -126,6 +126,11 @@ must be absolute. A relative path warns and is ignored.
     A child cannot be resumed or reattached after `/reload`, a session switch, or a parent
     restart; start a new child instead.
 
+- `hc_plan` — record the plan shown above the editor: `items: [{ title, status }]` with
+  `status` `todo`/`working`/`done`, replaced in full on every call (at most 50 items,
+  120 chars per title, exactly one `working`; `items: []` clears it). It spawns nothing,
+  changes no files, and never advances an item on its own.
+
 `tasks`/`chain` summaries stay compact; full per-task results are in
 `details.results[]`. Every child still gets its own terminal, session, and run record.
 
@@ -208,11 +213,19 @@ While children are active, the footer shows `N active` and the widget above the 
 shows one line per child (agent, state, duration, model/blocked kind, cwd), capped at six
 lines. Neither contains task or result text. The widget clears when no child is active.
 
+The model can also declare a plan with `hc_plan`, and the widget then shows it above the
+child lines: a `plan 9/20 · ▸ working` header, up to three items around the current one,
+and `+N more`. The plan block takes at most five lines, the child lines give up the rest,
+and the whole widget key never exceeds pi's ten-line cap. `hc_plan` only records progress
+— it spawns nothing and never advances an item by itself — and `/hc-subagents plan` prints
+every item. Set `ui.plan: "off"` to hide the block.
+
 `/hc-subagents` supports:
 
 ```text
 /hc-subagents                 list current children
 /hc-subagents list
+/hc-subagents plan            full declared plan with per-item status
 /hc-subagents attach <id>     print `hc attach ...`
 /hc-subagents result <id>     print the last settled result
 /hc-subagents kill <id>       interrupt and kill a child
@@ -248,8 +261,8 @@ the labels the extension itself filters on (`pi-hc-run|child|parent|agent`) are 
 
 Relevant keys: `defaultMode`, `notify`, `retentionDays`, `sweepFinishedTerminals`,
 `killOnTimeout`, `monitorAfterReturn`, `intertool.exposeService`, `intertool.emitEvents`,
-`intertool.includeTaskPreview`, `ui.status`, `hc.socketPath`, `hc.parentTerminal`, and the
-existing concurrency, polling, and timeout values.
+`intertool.includeTaskPreview`, `ui.status`, `ui.plan`, `hc.socketPath`,
+`hc.parentTerminal`, and the existing concurrency, polling, and timeout values.
 
 ### Result summarizer
 
@@ -279,6 +292,20 @@ and the summary is stored in the same `0600` `result.json` as the full text.
 summary is reused by `wait`/`result`, by notifications, and by `/hc-subagents result`.
 Any timeout, auth, provider, or empty-summary failure falls back silently to the
 deterministic digest and records a stable code in `details.summarizerError`.
+
+### Plan block
+
+`ui.plan` (default `on`) controls the plan block above the editor. It only renders what the
+model declared through `hc_plan`; the extension never derives item status from a settled
+child.
+
+- `on` — the plan is rendered whenever one was declared (also restored after `/reload`,
+  `-r`, and `/tree` from the parent session branch).
+- `off` — no block; `hc_plan` keeps recording, so turning it back on shows the current
+  plan.
+
+Bounds: 50 items, 120 characters per title, one `working` item, 8 KiB of normalized JSON.
+A failed call changes nothing and never echoes the list back to the model.
 
 ### Footer status
 
