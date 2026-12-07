@@ -49,6 +49,35 @@ test("merges package, user, and project sources with project > user > package", 
   assert.equal(logger.name, "logger", "name defaults to the filename stem");
 });
 
+test("directory agents load their index.md with the directory name as the default", async () => {
+  const result = await discover();
+
+  const dirDefault = resolveAgent(result, "dir-default");
+  assert.equal(dirDefault.source, "project");
+  assert.match(dirDefault.description, /without an explicit name/);
+  assert.ok(
+    dirDefault.filePath.endsWith(path.join("dir-default", "index.md")),
+    "directory agent resolves to <dir>/index.md",
+  );
+
+  const reddit = resolveAgent(result, "reddit");
+  assert.equal(reddit.source, "project");
+  assert.match(reddit.description, /Project browser agent/);
+  assert.ok(reddit.filePath.endsWith(path.join("reddit", "index.md")));
+  assert.equal(reddit.access, "read-only");
+  assert.deepEqual(reddit.tools, ["read", "grep", "mcp__browser__*"]);
+});
+
+test("nested directories inside a directory agent are not discovered as agents", async () => {
+  const result = await discover();
+  const names = result.agents.map((agent) => agent.name);
+  assert.ok(!names.includes("index"));
+  assert.ok(!names.includes("memory"));
+  assert.ok(!names.includes("topics"));
+  // A directory agent's memory/ holds data, not an agent definition.
+  assert.ok(!result.agents.some((agent) => agent.filePath.includes(path.join("reddit", "memory"))));
+});
+
 test("string and array tools are both accepted", async () => {
   const result = await discover();
   const stringTools = resolveAgent(result, "string-tools");

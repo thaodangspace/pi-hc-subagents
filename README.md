@@ -343,13 +343,19 @@ parent must collect it with `hc_subagent_control wait`/`result`.
 ## Agents
 
 Built-in agents: `reviewer` and `scout` (read-only), `worker` (write-capable). User agents
-live in `~/.pi/agent/agents/*.md`; project agents live in `.pi/agents/*.md` and require:
+live in `~/.pi/agent/agents/`; project agents live in `.pi/agents/` and require:
 
 1. a trusted project, and
 2. confirmation through the UI (or an explicit `confirmProjectAgents: false` /
    `allowTrustedProjectAgents: true` from a caller that already has approval).
 
 Without UI, an unapproved project agent is rejected explicitly rather than prompted.
+
+An agent is either a flat `*.md` file or a directory containing an `index.md`
+(`<name>.md` or `<name>/index.md`). A directory agent's `index.md` is the
+definition and its name defaults to the directory name when `name:` is omitted;
+the directory also holds the agent's data (e.g. a `memory/` subdirectory), which
+is never itself discovered as an agent.
 
 The parent prompt carries a bounded `<hc-subagents-agents>` catalog (name, source,
 read-only marker, and description) so the model can pick an agent instead of guessing.
