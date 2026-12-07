@@ -5,6 +5,7 @@
  * agents. Project agents require project trust; when trust is absent they are
  * not loaded at all.
  */
+import type { Dirent } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,6 +146,7 @@ export function validateAgentForSpawn(agent: AgentDefinition, options: { trusted
 async function readAgentFile(
   filePath: string,
   source: AgentSourceKind,
+  fallbackName: string,
   warnings: AgentWarning[],
   maxDescriptionLength: number,
 ): Promise<AgentDefinition | null> {
@@ -163,8 +165,7 @@ async function readAgentFile(
   }
   const frontmatter = parsed.frontmatter;
 
-  const stem = path.basename(filePath, ".md");
-  const rawName = typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : stem;
+  const rawName = typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : fallbackName;
   if (rawName.length > 48 || !NAME_PATTERN.test(rawName)) {
     warnings.push({
       filePath,
@@ -283,6 +284,38 @@ async function readAgentFile(
   };
 }
 
+interface ResolvedAgentEntry {
+  filePath: string;
+  fallbackName: string;
+}
+
+/**
+ * Map a direct child of an agent directory to the agent file it represents.
+ *
+ * A directory child is a directory agent: its `index.md` is the definition and
+ * its name defaults to the directory name. A `.md` file or symlink is a flat
+ * agent whose name defaults to the filename stem. Anything else (including
+ * nested directories such as a directory agent's `memory/`) is not an agent.
+ */
+async function resolveAgentEntry(dir: string, entry: Dirent): Promise<ResolvedAgentEntry | null> {
+  if (entry.isDirectory()) {
+    const indexPath = path.join(dir, entry.name, "index.md");
+    try {
+      if (!(await stat(indexPath)).isFile()) return null;
+    } catch {
+      return null;
+    }
+    return { filePath: indexPath, fallbackName: entry.name };
+  }
+  if (entry.name.endsWith(".md") && (entry.isFile() || entry.isSymbolicLink())) {
+    return {
+      filePath: path.join(dir, entry.name),
+      fallbackName: path.basename(entry.name, ".md"),
+    };
+  }
+  return null;
+}
+
 async function loadAgentsFromDir(
   dir: string | null,
   source: AgentSourceKind,
@@ -298,9 +331,15 @@ async function loadAgentsFromDir(
   }
   const agents: AgentDefinition[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.name.endsWith(".md")) continue;
-    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-    const agent = await readAgentFile(path.join(dir, entry.name), source, warnings, maxDescriptionLength);
+    const resolved = await resolveAgentEntry(dir, entry);
+    if (!resolved) continue;
+    const agent = await readAgentFile(
+      resolved.filePath,
+      source,
+      resolved.fallbackName,
+      warnings,
+      maxDescriptionLength,
+    );
     if (agent) agents.push(agent);
   }
   return agents;
@@ -402,7 +441,7 @@ export function resolveAgent(result: AgentDiscoveryResult, name: string): AgentD
   if (!agent) {
     const available = result.agents.map((candidate) => candidate.name).join(", ") || "none";
     throw new HcSubagentError("not_found", `unknown agent "${name}"; available: ${available}`, {
-      hint: "create ~/.pi/agent/agents/<name>.md",
+      hint: "create ~/.pi/agent/agents/<name>.md or ~/.pi/agent/agents/<name>/index.md",
     });
   }
   return agent;

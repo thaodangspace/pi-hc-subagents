@@ -618,6 +618,12 @@ Sources, in increasing precedence:
 2. User: `~/.pi/agent/agents/*.md`.
 3. Project: the nearest `.pi/agents/*.md` from `cwd` upward.
 
+Each source directory is scanned one level deep. A child that is a `.md` file (or
+symlink to one) is a flat agent; a child that is a directory is a directory agent
+whose `index.md` is the definition and whose name defaults to the directory name.
+Nested directories (for example a directory agent's `memory/`) are never
+discovered as agents.
+
 `agentScope` controls sources:
 
 - `"user"` (default): user + package.
@@ -648,7 +654,7 @@ System prompt body.
 
 | Field | Type | Rules |
 |---|---|---|
-| `name` | string | Default: filename stem. `^[a-z0-9][a-z0-9-_]*$`, <= 48 chars |
+| `name` | string | Default: filename stem, or the directory name for a directory agent. `^[a-z0-9][a-z0-9-_]*$`, <= 48 chars |
 | `description` | string | Required for discoverability; <= 200 chars |
 | `tools` | string or string[] | Comma-separated or YAML array; trimmed, non-empty |
 | `model` | string | `provider/model` or pi pattern; optional |
