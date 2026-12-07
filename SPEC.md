@@ -782,12 +782,16 @@ Then add markers:
 ```ts
 env.PI_HC_SUBAGENT = "1";
 env.PI_HC_RUN_ID = runId;
+env.PI_HC_RUN_DIR = runDir;
+env.PI_HC_AGENT = agent.name;
+env.PI_HC_AGENT_FILE = path.resolve(agent.filePath);
 env.PI_HC_CHILD_ID = childId;
 env.PI_HC_PARENT_SESSION = parentSessionId;
 ```
 
 Rules:
 
+- Child extensions can use `PI_HC_AGENT_FILE` to read the selected definition's frontmatter and `PI_HC_RUN_DIR` for run-local state. These markers are set by the launcher and replace inherited values.
 - Pass provider credentials (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, OAuth-related variables), `PATH`, proxy variables, `PI_CODING_AGENT_DIR`, locale, and other user configuration.
 - Do NOT pass `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SESSION`, `HC_SOCKET`, or cleanup tokens; `hc` sets the child's own identity.
 - Do NOT log the environment. Redact keys in any diagnostics.

@@ -301,6 +301,10 @@ export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
     env: buildChildEnv(env, {
       PI_HC_SUBAGENT: "1",
       PI_HC_RUN_ID: input.paths.runId,
+      // Child extensions need the selected agent's original frontmatter and per-run paths.
+      PI_HC_RUN_DIR: input.paths.runDir,
+      PI_HC_AGENT: input.agent.name,
+      PI_HC_AGENT_FILE: path.resolve(input.agent.filePath),
       PI_HC_CHILD_ID: input.paths.childId,
       PI_HC_PARENT_SESSION: input.parentSessionId,
       PI_HC_PIPE: pipeName,
