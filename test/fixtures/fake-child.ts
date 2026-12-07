@@ -246,6 +246,9 @@ if (args.taskFile) {
         {
           PI_HC_SUBAGENT: process.env.PI_HC_SUBAGENT ?? null,
           PI_HC_RUN_ID: process.env.PI_HC_RUN_ID ?? null,
+          PI_HC_RUN_DIR: process.env.PI_HC_RUN_DIR ?? null,
+          PI_HC_AGENT: process.env.PI_HC_AGENT ?? null,
+          PI_HC_AGENT_FILE: process.env.PI_HC_AGENT_FILE ?? null,
           PI_HC_CHILD_ID: process.env.PI_HC_CHILD_ID ?? null,
           PI_HC_PARENT_SESSION: process.env.PI_HC_PARENT_SESSION ?? null,
           HC_TERMINAL_ID: process.env.HC_TERMINAL_ID ?? null,

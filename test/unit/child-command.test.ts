@@ -299,6 +299,36 @@ test("a parentless plan omits parent and caller and sets no_parent", async () =>
   }
 });
 
+test("child extension context uses the selected agent and run, not inherited markers", async () => {
+  const cwd = await scratchCwd();
+  try {
+    const filePath = "agent definitions/browser-agent/index.md";
+    const paths = pathsFor("browser");
+    const plan = buildSpawnPlan({
+      agent: reviewerAgent({ name: "browser", filePath }),
+      task: "Check a page",
+      cwd,
+      paths,
+      parentTerminalId: null,
+      parentSessionId: "parent-session",
+      trust: { projectTrusted: false, parentCwd: cwd },
+      env: {
+        PATH: "/bin",
+        PI_HC_AGENT: "stale-agent",
+        PI_HC_AGENT_FILE: "/stale-agent.md",
+        PI_HC_RUN_DIR: "/tmp/stale-run",
+      },
+      piInvocation: ["pi"],
+    });
+
+    assert.equal(plan.env.PI_HC_AGENT, "browser");
+    assert.equal(plan.env.PI_HC_AGENT_FILE, path.resolve(filePath));
+    assert.equal(plan.env.PI_HC_RUN_DIR, paths.runDir);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("child environment filters hc and stale session metadata but keeps credentials", async () => {
   const cwd = await scratchCwd();
   try {

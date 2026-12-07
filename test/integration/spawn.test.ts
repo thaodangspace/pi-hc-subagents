@@ -99,6 +99,9 @@ test("spawn creates one child with parent, no_notify, labels, env, and cwd", { s
     const childEnv = JSON.parse(await readFile(path.join(paths.runDir, "child-env.json"), "utf8"));
     assert.equal(childEnv.PI_HC_SUBAGENT, "1");
     assert.equal(childEnv.PI_HC_RUN_ID, "20261120T034008Z-a1b2c3");
+    assert.equal(childEnv.PI_HC_RUN_DIR, paths.runDir);
+    assert.equal(childEnv.PI_HC_AGENT, "reviewer");
+    assert.equal(childEnv.PI_HC_AGENT_FILE, "/agents/reviewer.md");
     assert.equal(childEnv.PI_HC_CHILD_ID, CHILD_ID);
     assert.equal(childEnv.PI_HC_PARENT_SESSION, "it-parent-session");
     assert.equal(childEnv.HC_TERMINAL_ID, spawned.terminal.address);
