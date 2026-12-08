@@ -10,7 +10,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { effectiveAgentTools, validateAgentForSpawn, type AgentDefinition, type ThinkingLevel } from "../agents/agents.ts";
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
+import { TEST_CHILD_ENV, testChildOverride } from "../test-hooks.ts";
+import { LEGACY_SUBAGENT_TOOL_NAMES, SUBAGENT_TOOL_NAMES } from "../tools/names.ts";
 import { buildSystemFile, buildTaskFile } from "./child-prompt.ts";
 import type { RunPaths } from "./paths.ts";
 import { resolvePiInvocation } from "./pi-invocation.ts";
@@ -18,7 +20,6 @@ import { pipeNameFor } from "./pipe-protocol.ts";
 
 export const MAX_TASK_BYTES = 256 * 1024;
 export const MAX_SYSTEM_BYTES = 128 * 1024;
-export const HC_TOOL_NAMES = ["hc_subagent", "hc_subagent_control"] as const;
 export const CHILD_ENTRY = fileURLToPath(new URL("../../child.ts", import.meta.url));
 
 /**
@@ -32,11 +33,41 @@ const CLEARED_CHILD_ENV = [
   "PI_REASONING_LEVEL",
   "PI_SESSION_ID",
   "PI_SESSION_FILE",
+  // Canonical child markers plus every pre-rebrand marker a parent may still
+  // export. hc merges per-terminal env over the core environment, so an
+  // inherited value must be cleared explicitly rather than omitted.
+  "PI_INTERACTIVE_SUBAGENT_PIPE",
+  "PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS",
+  "PI_INTERACTIVE_SUBAGENT_PARENT_PID",
+  "PI_INTERACTIVE_SUBAGENTS_SOCKET",
+  "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL",
+  "PI_HC_SUBAGENT",
+  "PI_HC_RUN_ID",
+  "PI_HC_RUN_DIR",
+  "PI_HC_AGENT",
+  "PI_HC_AGENT_FILE",
+  "PI_HC_CHILD_ID",
+  "PI_HC_PARENT_SESSION",
   "PI_HC_PIPE",
   "PI_HC_ALLOWED_COMMANDS",
+  "PI_HC_PARENT_PID",
   "PI_HC_SUBAGENTS_SOCKET",
   "PI_HC_SUBAGENTS_PARENT_TERMINAL",
 ] as const;
+
+/** Canonical child-context env names; the browser integration reads these. */
+export const CHILD_ENV = {
+  marker: "PI_INTERACTIVE_SUBAGENT",
+  runId: "PI_INTERACTIVE_SUBAGENT_RUN_ID",
+  runDir: "PI_INTERACTIVE_SUBAGENT_RUN_DIR",
+  agent: "PI_INTERACTIVE_SUBAGENT_AGENT",
+  agentFile: "PI_INTERACTIVE_SUBAGENT_AGENT_FILE",
+  childId: "PI_INTERACTIVE_SUBAGENT_CHILD_ID",
+  parentSession: "PI_INTERACTIVE_SUBAGENT_PARENT_SESSION",
+  parentPid: "PI_INTERACTIVE_SUBAGENT_PARENT_PID",
+  pipe: "PI_INTERACTIVE_SUBAGENT_PIPE",
+  allowedCommands: "PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS",
+} as const;
 
 export interface SpawnPlanTrust {
   projectTrusted: boolean;
@@ -77,16 +108,12 @@ export interface SpawnPlan {
   argv: string[];
   env: Record<string, string>;
   labels: Record<string, string>;
-  /** Anchor terminal for `terminal.run`; null starts a root terminal. */
+  /** Anchor terminal; null starts a root terminal. */
   parent: string | null;
-  /** hc caller identity; null when the parent has no hc terminal. */
-  caller: string | null;
-  /** True when children must be started without an hc parent. */
-  noParent: boolean;
   trustFlag: boolean;
   taskContent: string;
   systemContent: string;
-  /** Private follow-up pipe name; also passed as PI_HC_PIPE. */
+  /** Private follow-up pipe name; also passed as a child env marker. */
   pipeName: string;
 }
 
@@ -112,11 +139,11 @@ export function resolveChildInvocation(
   env: NodeJS.ProcessEnv,
   override?: string[],
 ): { invocation: string[]; testChild: boolean } {
-  const testChild = env.PI_HC_SUBAGENTS_TEST_CHILD;
+  const testChild = testChildOverride(env);
   if (testChild && testChild.length > 0) {
     const absolute = path.resolve(testChild);
     if (!fs.existsSync(absolute)) {
-      throw new HcSubagentError("validation", `PI_HC_SUBAGENTS_TEST_CHILD does not exist: ${absolute}`);
+      throw new InteractiveSubagentError("validation", `${TEST_CHILD_ENV} does not exist: ${absolute}`);
     }
     if (/\.(?:ts|js|mjs|cjs)$/.test(absolute)) {
       return { invocation: [process.execPath, absolute], testChild: true };
@@ -126,7 +153,7 @@ export function resolveChildInvocation(
   if (override) return { invocation: override, testChild: false };
   const resolved = resolvePiInvocation({ env });
   if (!resolved.ok) {
-    throw new HcSubagentError("validation", resolved.reason ?? "cannot resolve pi", {
+    throw new InteractiveSubagentError("validation", resolved.reason ?? "cannot resolve pi", {
       hint: "install pi or ensure it is on PATH",
     });
   }
@@ -140,7 +167,7 @@ function buildChildEnv(parentEnv: NodeJS.ProcessEnv, markers: Record<string, str
     if (key.startsWith("HC_")) continue;
     if (key.startsWith("PI_SESSION_")) continue;
     if (key === "PI_PROVIDER" || key === "PI_MODEL" || key === "PI_REASONING_LEVEL") continue;
-    if (key === "PI_HC_PIPE") continue;
+    if (key === "PI_HC_PIPE" || key === CHILD_ENV.pipe) continue;
     env[key] = value;
   }
   for (const key of CLEARED_CHILD_ENV) env[key] = "";
@@ -152,10 +179,10 @@ function resolveExistingCwd(cwd: string): string {
   try {
     stat = fs.statSync(cwd);
   } catch {
-    throw new HcSubagentError("validation", `cwd does not exist: ${cwd}`);
+    throw new InteractiveSubagentError("validation", `cwd does not exist: ${cwd}`);
   }
   if (!stat.isDirectory()) {
-    throw new HcSubagentError("validation", `cwd is not a directory: ${cwd}`);
+    throw new InteractiveSubagentError("validation", `cwd is not a directory: ${cwd}`);
   }
   try {
     return fs.realpathSync(cwd);
@@ -168,48 +195,21 @@ function resolveModel(value: string | null | undefined): string | null {
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (trimmed.length === 0) return null;
   if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
-    throw new HcSubagentError("validation", "model id contains control characters");
+    throw new InteractiveSubagentError("validation", "model id contains control characters");
   }
   return trimmed;
 }
 
-/**
- * The Herdr app's adoption labels, opt-in.
- *
- * A terminal carrying `herdr.space`/`herdr.tab` shows up in the Herdr app as a
- * pane in that space; an id the app does not know becomes a new, unnamed space
- * (named after the terminal's folder) or a new tab. hc never interprets a
- * label, so an install without the app keeps them as plain data.
- *
- * Off by default: a child already shows under its parent's tab in the agents
- * list, and a pane per child is a choice, not a default. `PI_HC_HERDR=1` (or a
- * space) turns them on, `PI_HC_HERDR_TAB` pins a tab (default: the run id, so
- * one run's children share a tab), and `PI_HC_HERDR=0` keeps them off even when
- * a space is set.
- */
-export function herdrLabels(env: NodeJS.ProcessEnv, runId: string): Record<string, string> {
-  const flag = (env["PI_HC_HERDR"] ?? "").trim().toLowerCase();
-  if (flag === "0" || flag === "false" || flag === "off") return {};
-  const space = (env["PI_HC_HERDR_SPACE"] ?? "").trim();
-  const on = flag === "1" || flag === "true" || flag === "on" || space.length > 0;
-  if (!on) return {};
-  const tab = (env["PI_HC_HERDR_TAB"] ?? "").trim();
-  return {
-    "herdr.space": space.length > 0 ? space : "pi-hc",
-    "herdr.tab": tab.length > 0 ? tab : runId,
-  };
-}
-
 export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
   const env = input.env ?? process.env;
-  if (!isRecord(input.agent)) throw new HcSubagentError("validation", "agent definition is missing");
+  if (!isRecord(input.agent)) throw new InteractiveSubagentError("validation", "agent definition is missing");
   validateAgentForSpawn(input.agent, { trusted: input.trust.projectTrusted });
   const cwd = resolveExistingCwd(input.cwd);
   const model = resolveModel(input.agent.model ?? input.defaultModel ?? null);
   const thinking = input.agent.thinking ?? input.defaultThinking ?? null;
 
   if (input.agent.source === "project" && (input.agent.extensions?.length ?? 0) > 0 && !input.trust.projectTrusted) {
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "project_agent_not_trusted",
       `project agent ${input.agent.name} declares extensions and requires a trusted project`,
     );
@@ -226,18 +226,18 @@ export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
 
   const taskBytes = Buffer.byteLength(taskContent, "utf8");
   if (taskBytes > MAX_TASK_BYTES) {
-    throw new HcSubagentError("validation", `task is ${taskBytes} bytes; maximum is ${MAX_TASK_BYTES}`);
+    throw new InteractiveSubagentError("validation", `task is ${taskBytes} bytes; maximum is ${MAX_TASK_BYTES}`);
   }
   const systemBytes = Buffer.byteLength(systemContent, "utf8");
   if (systemBytes > MAX_SYSTEM_BYTES) {
-    throw new HcSubagentError("validation", `system prompt is ${systemBytes} bytes; maximum is ${MAX_SYSTEM_BYTES}`);
+    throw new InteractiveSubagentError("validation", `system prompt is ${systemBytes} bytes; maximum is ${MAX_SYSTEM_BYTES}`);
   }
 
   if (input.task.trim().length === 0) {
-    throw new HcSubagentError("validation", "task must not be empty");
+    throw new InteractiveSubagentError("validation", "task must not be empty");
   }
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]$/.test(input.paths.childId)) {
-    throw new HcSubagentError("validation", `invalid session id: ${input.paths.childId}`);
+    throw new InteractiveSubagentError("validation", `invalid session id: ${input.paths.childId}`);
   }
 
   const { invocation } = resolveChildInvocation(env, input.piInvocation);
@@ -246,12 +246,10 @@ export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
 
   const excludeTools = [
     ...new Set([
-      ...HC_TOOL_NAMES,
+      ...SUBAGENT_TOOL_NAMES,
+      ...LEGACY_SUBAGENT_TOOL_NAMES,
       ...(input.excludeTools ?? []),
       ...(input.agent.disallowedTools ?? []),
-      ...(input.agent.tools?.filter((tool) =>
-        HC_TOOL_NAMES.includes(tool as (typeof HC_TOOL_NAMES)[number]),
-      ) ?? []),
     ]),
   ];
   const tools = effectiveAgentTools(input.agent);
@@ -282,12 +280,11 @@ export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
   ];
 
   const labels: Record<string, string> = {
-    "pi-hc-subagents": "1",
-    "pi-hc-run": input.paths.runId,
-    "pi-hc-child": input.paths.childId,
-    "pi-hc-parent": input.parentSessionId,
-    "pi-hc-agent": input.paths.agentSlug,
-    ...herdrLabels(env, input.paths.runId),
+    "interactive-subagents": "1",
+    "interactive-subagents-run": input.paths.runId,
+    "interactive-subagents-child": input.paths.childId,
+    "interactive-subagents-parent": input.parentSessionId,
+    "interactive-subagents-agent": input.paths.agentSlug,
   };
 
   return {
@@ -299,23 +296,24 @@ export function buildSpawnPlan(input: BuildSpawnPlanInput): SpawnPlan {
     paths: input.paths,
     argv,
     env: buildChildEnv(env, {
-      PI_HC_SUBAGENT: "1",
-      PI_HC_RUN_ID: input.paths.runId,
+      // A newly launched child always carries canonical markers only. An older
+      // parent that launches this child reads its own legacy names, so nothing
+      // here depends on the pre-rebrand spelling.
+      [CHILD_ENV.marker]: "1",
+      [CHILD_ENV.runId]: input.paths.runId,
       // Child extensions need the selected agent's original frontmatter and per-run paths.
-      PI_HC_RUN_DIR: input.paths.runDir,
-      PI_HC_AGENT: input.agent.name,
-      PI_HC_AGENT_FILE: path.resolve(input.agent.filePath),
-      PI_HC_CHILD_ID: input.paths.childId,
-      PI_HC_PARENT_SESSION: input.parentSessionId,
-      PI_HC_PIPE: pipeName,
+      [CHILD_ENV.runDir]: input.paths.runDir,
+      [CHILD_ENV.agent]: input.agent.name,
+      [CHILD_ENV.agentFile]: path.resolve(input.agent.filePath),
+      [CHILD_ENV.childId]: input.paths.childId,
+      [CHILD_ENV.parentSession]: input.parentSessionId,
+      [CHILD_ENV.pipe]: pipeName,
       ...(input.agent.allowedCommands && input.agent.allowedCommands.length > 0
-        ? { PI_HC_ALLOWED_COMMANDS: JSON.stringify(input.agent.allowedCommands) }
+        ? { [CHILD_ENV.allowedCommands]: JSON.stringify(input.agent.allowedCommands) }
         : {}),
     }),
     labels,
     parent: parentTerminalId,
-    caller: parentTerminalId,
-    noParent: parentTerminalId === null,
     trustFlag,
     taskContent,
     systemContent,

@@ -294,18 +294,18 @@ function parentEnv(input: {
   const env: NodeJS.ProcessEnv = { ...input.base };
   delete env.HC_TERMINAL_ID;
   delete env.HC_TERMINAL_SOCKET;
-  delete env.PI_HC_SUBAGENT;
-  delete env.PI_HC_RUN_ID;
-  delete env.PI_HC_CHILD_ID;
-  delete env.PI_HC_PARENT_SESSION;
-  delete env.PI_HC_PIPE;
-  delete env.PI_HC_SUBAGENTS_SOCKET;
-  delete env.PI_HC_SUBAGENTS_PARENT_TERMINAL;
+  delete env.PI_INTERACTIVE_SUBAGENT;
+  delete env.PI_INTERACTIVE_SUBAGENT_RUN_ID;
+  delete env.PI_INTERACTIVE_SUBAGENT_CHILD_ID;
+  delete env.PI_INTERACTIVE_SUBAGENT_PARENT_SESSION;
+  delete env.PI_INTERACTIVE_SUBAGENT_PIPE;
+  delete env.PI_INTERACTIVE_SUBAGENTS_SOCKET;
+  delete env.PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL;
   if (input.agentDir) env.PI_CODING_AGENT_DIR = input.agentDir;
-  env.PI_HC_SUBAGENTS_RUNS_ROOT = input.runsRoot;
+  env.PI_INTERACTIVE_SUBAGENTS_RUNS_ROOT = input.runsRoot;
   if ((input.arm === "subagent" || input.arm === "routing") && input.socketPath) {
-    env.PI_HC_SUBAGENTS_SOCKET = input.socketPath;
-    if (input.parentTerminal) env.PI_HC_SUBAGENTS_PARENT_TERMINAL = input.parentTerminal;
+    env.PI_INTERACTIVE_SUBAGENTS_SOCKET = input.socketPath;
+    if (input.parentTerminal) env.PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL = input.parentTerminal;
   }
   return env;
 }

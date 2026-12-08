@@ -1,7 +1,7 @@
 /**
  * Test-only fake child.
  *
- * Launched by integration tests through PI_HC_SUBAGENTS_TEST_CHILD. It speaks
+ * Launched by integration tests through PI_INTERACTIVE_SUBAGENTS_TEST_CHILD. It speaks
  * the same argv surface as a pi child, emits OSC 7501 status words, writes a
  * synthetic pi session JSONL, and stays alive so the terminal remains live.
  */
@@ -53,7 +53,8 @@ function emitStatus(state: string, message: string, kind?: string): void {
 }
 
 function mode(): Mode {
-  const value = process.env.PI_HC_TEST_CHILD_MODE;
+  const value =
+    process.env.PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE ?? process.env.PI_HC_TEST_CHILD_MODE;
   switch (value) {
     case "error":
     case "blocked":
@@ -177,9 +178,9 @@ process.on("SIGTERM", () => shutdown(0));
 process.on("SIGINT", () => shutdown(0));
 
 async function startFakePipe(): Promise<void> {
-  const name = process.env.PI_HC_PIPE ?? "";
+  const name = process.env.PI_INTERACTIVE_SUBAGENT_PIPE ?? process.env.PI_HC_PIPE ?? "";
   if (!name) {
-    emitStatus("error", "PI_HC_PIPE is missing");
+    emitStatus("error", "PI_INTERACTIVE_SUBAGENT_PIPE is missing");
     return;
   }
   pipeServer = await startChildPipeServer({
@@ -244,13 +245,14 @@ if (args.taskFile) {
       path.join(runDir, "child-env.json"),
       `${JSON.stringify(
         {
-          PI_HC_SUBAGENT: process.env.PI_HC_SUBAGENT ?? null,
-          PI_HC_RUN_ID: process.env.PI_HC_RUN_ID ?? null,
-          PI_HC_RUN_DIR: process.env.PI_HC_RUN_DIR ?? null,
-          PI_HC_AGENT: process.env.PI_HC_AGENT ?? null,
-          PI_HC_AGENT_FILE: process.env.PI_HC_AGENT_FILE ?? null,
-          PI_HC_CHILD_ID: process.env.PI_HC_CHILD_ID ?? null,
-          PI_HC_PARENT_SESSION: process.env.PI_HC_PARENT_SESSION ?? null,
+          PI_INTERACTIVE_SUBAGENT: process.env.PI_INTERACTIVE_SUBAGENT ?? null,
+          PI_INTERACTIVE_SUBAGENT_RUN_ID: process.env.PI_INTERACTIVE_SUBAGENT_RUN_ID ?? null,
+          PI_INTERACTIVE_SUBAGENT_RUN_DIR: process.env.PI_INTERACTIVE_SUBAGENT_RUN_DIR ?? null,
+          PI_INTERACTIVE_SUBAGENT_AGENT: process.env.PI_INTERACTIVE_SUBAGENT_AGENT ?? null,
+          PI_INTERACTIVE_SUBAGENT_AGENT_FILE: process.env.PI_INTERACTIVE_SUBAGENT_AGENT_FILE ?? null,
+          PI_INTERACTIVE_SUBAGENT_CHILD_ID: process.env.PI_INTERACTIVE_SUBAGENT_CHILD_ID ?? null,
+          PI_INTERACTIVE_SUBAGENT_PARENT_SESSION:
+            process.env.PI_INTERACTIVE_SUBAGENT_PARENT_SESSION ?? null,
           HC_TERMINAL_ID: process.env.HC_TERMINAL_ID ?? null,
           HC_SESSION: process.env.HC_SESSION ?? null,
           PI_SESSION_ID: process.env.PI_SESSION_ID ?? null,
@@ -388,7 +390,11 @@ switch (selectedMode) {
     // Used by timeout/monitor tests to keep a write child alive past a short wait.
     const task = actualTask(taskText);
     const quick = /\bQUICK\b/i.test(task);
-    const configured = Number(process.env.PI_HC_TEST_CHILD_SETTLE_MS ?? "2000");
+    const configured = Number(
+    process.env.PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_SETTLE_MS ??
+      process.env.PI_HC_TEST_CHILD_SETTLE_MS ??
+      "2000",
+  );
     const delay = quick ? 100 : Number.isFinite(configured) ? Math.max(250, configured) : 2000;
     emitStatus("working", args.name || "fake child");
     setTimeout(() => {
@@ -409,7 +415,11 @@ switch (selectedMode) {
     // Used by timeout/monitor tests to keep a write child alive past a short wait.
     const task = actualTask(taskText);
     const quick = /\bQUICK\b/i.test(task);
-    const configured = Number(process.env.PI_HC_TEST_CHILD_SETTLE_MS ?? "2000");
+    const configured = Number(
+    process.env.PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_SETTLE_MS ??
+      process.env.PI_HC_TEST_CHILD_SETTLE_MS ??
+      "2000",
+  );
     const delay = quick ? 100 : Number.isFinite(configured) ? Math.max(250, configured) : 2000;
     emitStatus("working", args.name || "fake child");
     setTimeout(() => {

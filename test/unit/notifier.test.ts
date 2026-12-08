@@ -103,7 +103,7 @@ test("an idle parent receives a custom message with triggerTurn", () => {
   const { notifier, messages } = recorder();
   assert.equal(notifier.enqueue(item()), true);
   assert.equal(messages.length, 1);
-  assert.equal(messages[0]?.message.customType, "hc-subagent-result");
+  assert.equal(messages[0]?.message.customType, "interactive-subagent-result");
   assert.deepEqual(messages[0]?.options, { triggerTurn: true });
   assert.match(messages[0]?.message.content ?? "", /result body/);
 });

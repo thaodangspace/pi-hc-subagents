@@ -4,11 +4,11 @@
  * All requirements are hard: a reachable core, a supported core version, and a
  * resolvable pi invocation. The parent may run inside an `hc` terminal
  * (`HC_TERMINAL_ID` + `HC_TERMINAL_SOCKET`) or outside one with an explicitly
- * configured socket (`hc.socketPath` / `PI_HC_SUBAGENTS_SOCKET`). Tools are
- * only registered when every check passes.
+ * configured socket (`herdrCore.socketPath` / `PI_INTERACTIVE_SUBAGENTS_SOCKET`).
+ * Tools are only registered when every check passes.
  */
 import type { CoreClient } from "../core/core-client.ts";
-import { describeHcError } from "../core/error.ts";
+import { describeCoreError } from "../core/error.ts";
 import { HC_MIN_VERSION, compareVersions } from "../core/hc-types.ts";
 import { type ResolvedPiInvocation, resolvePiInvocation } from "../child/pi-invocation.ts";
 
@@ -42,8 +42,9 @@ export interface DetectPrerequisitesOptions {
   piInvocation?: ResolvedPiInvocation;
   parentSessionId?: string | null;
   /**
-   * Config fallback (`hc.parentTerminal`). `HC_TERMINAL_ID` wins whenever it
-   * is set, so a config file can never re-parent a session started inside hc.
+   * Config fallback (`herdrCore.parentTerminal`). `HC_TERMINAL_ID` wins
+   * whenever it is set, so a config file can never re-parent a session started
+   * inside hc.
    */
   parentTerminal?: string | null;
 }
@@ -76,7 +77,9 @@ export async function detectPrerequisites(options: DetectPrerequisitesOptions): 
     pi,
   };
 
-  if (env.PI_HC_SUBAGENT === "1") {
+  // Canonical child marker first; a child an older parent launched carries only
+  // the legacy spelling.
+  if ((env.PI_INTERACTIVE_SUBAGENT ?? env.PI_HC_SUBAGENT) === "1") {
     return {
       ...base,
       available: false,
@@ -105,7 +108,7 @@ export async function detectPrerequisites(options: DetectPrerequisitesOptions): 
       available: false,
       reason: "missing_env",
       message: parentTerminalId
-        ? "no herdr-core socket (HC_TERMINAL_SOCKET or PI_HC_SUBAGENTS_SOCKET/hc.socketPath)"
+        ? "no herdr-core socket (HC_TERMINAL_SOCKET or PI_INTERACTIVE_SUBAGENTS_SOCKET/herdrCore.socketPath)"
         : `not running inside a herdr-core terminal (${missing.join(", ")} not set)`,
       coreVersion: null,
       parentTerminalId,
@@ -121,7 +124,7 @@ export async function detectPrerequisites(options: DetectPrerequisitesOptions): 
       ...base,
       available: false,
       reason: "core_unreachable",
-      message: `herdr-core is not reachable: ${describeHcError(error)}`,
+      message: `herdr-core is not reachable: ${describeCoreError(error)}`,
       coreVersion: null,
       parentTerminalId,
       missingEnv: [],

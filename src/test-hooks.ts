@@ -1,12 +1,20 @@
 /**
  * Test hooks. These are environment switches used only by the test suite; they
  * are documented as test-only and are never required in production.
+ *
+ * Each hook has a canonical name and a pre-rebrand alias that is still read
+ * when the canonical one is absent.
  */
+import { envValue } from "./config/env.ts";
 
-export const TEST_CHILD_ENV = "PI_HC_SUBAGENTS_TEST_CHILD";
-export const TEST_CHILD_MODE_ENV = "PI_HC_TEST_CHILD_MODE";
-export const TEST_RUNS_ROOT_ENV = "PI_HC_SUBAGENTS_RUNS_ROOT";
-export const LIVE_MODEL_ENV = "PI_HC_SUBAGENTS_LIVE_MODEL";
+export const TEST_CHILD_ENV = "PI_INTERACTIVE_SUBAGENTS_TEST_CHILD";
+export const LEGACY_TEST_CHILD_ENV = "PI_HC_SUBAGENTS_TEST_CHILD";
+export const TEST_CHILD_MODE_ENV = "PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE";
+export const LEGACY_TEST_CHILD_MODE_ENV = "PI_HC_TEST_CHILD_MODE";
+export const TEST_RUNS_ROOT_ENV = "PI_INTERACTIVE_SUBAGENTS_RUNS_ROOT";
+export const LEGACY_TEST_RUNS_ROOT_ENV = "PI_HC_SUBAGENTS_RUNS_ROOT";
+export const LIVE_MODEL_ENV = "PI_INTERACTIVE_SUBAGENTS_LIVE_MODEL";
+export const LEGACY_LIVE_MODEL_ENV = "PI_HC_SUBAGENTS_LIVE_MODEL";
 
 export type FakeChildMode =
   | "success"
@@ -21,12 +29,17 @@ export type FakeChildMode =
   | "silent"
   | "exit-early";
 
+export function testChildOverride(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return envValue(env, TEST_CHILD_ENV, LEGACY_TEST_CHILD_ENV);
+}
+
 export function isTestChildEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return typeof env[TEST_CHILD_ENV] === "string" && env[TEST_CHILD_ENV].length > 0;
+  const value = testChildOverride(env);
+  return typeof value === "string" && value.length > 0;
 }
 
 export function fakeChildMode(env: NodeJS.ProcessEnv = process.env): FakeChildMode {
-  const value = env[TEST_CHILD_MODE_ENV];
+  const value = envValue(env, TEST_CHILD_MODE_ENV, LEGACY_TEST_CHILD_MODE_ENV);
   switch (value) {
     case "error":
     case "blocked":
@@ -45,5 +58,5 @@ export function fakeChildMode(env: NodeJS.ProcessEnv = process.env): FakeChildMo
 }
 
 export function liveModelTestsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[LIVE_MODEL_ENV] === "1";
+  return envValue(env, LIVE_MODEL_ENV, LEGACY_LIVE_MODEL_ENV) === "1";
 }

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { stat, writeFile } from "node:fs/promises";
 import test from "node:test";
 
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import {
   MAX_PIPE_FRAME_BYTES,
   MAX_PIPE_MESSAGE_BYTES,
@@ -15,6 +15,7 @@ import {
   encodeFrame,
   errorFrame,
   isPipeNotification,
+  legacyPipeNameFor,
   pipeNameFor,
   pipePathFor,
   validatePipeName,
@@ -23,7 +24,7 @@ import { PipeRequestError, startChildPipeServer } from "../../src/child/pipe-ser
 import { PipeClient, waitForPipe } from "../../src/child/pipe-transport.ts";
 
 function uniqueName(): string {
-  return pipeNameFor("/tmp/pi-hc-tests", `unit-${randomBytes(6).toString("hex")}`);
+  return pipeNameFor("/tmp/pi-ia-tests", `unit-${randomBytes(6).toString("hex")}`);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -32,12 +33,17 @@ function sleep(ms: number): Promise<void> {
 
 test("pipe names are short, validated, and derived from parent cwd + child id", () => {
   const name = pipeNameFor("/repo", "child-123");
-  assert.match(name, /^pi-hc-[a-f0-9]{16}-child-123$/);
+  assert.match(name, /^pi-ia-[a-f0-9]{16}-child-123$/);
   assert.equal(pipeNameFor("/repo", "child-123"), name);
   assert.notEqual(pipeNameFor("/other", "child-123"), name);
   assert.equal(validatePipeName(name), null);
   assert.match(validatePipeName("../../etc/passwd") ?? "", /must match/);
-  assert.match(validatePipeName("pi-hc-abc-child") ?? "", /must match/);
+  assert.match(validatePipeName("pi-ia-abc-child") ?? "", /must match/);
+  // A child launched by a pre-rebrand parent keeps the old socket name.
+  const legacy = legacyPipeNameFor("/tmp/repo", "child-1");
+  assert.match(legacy, /^pi-hc-[a-f0-9]{16}-child-1$/);
+  assert.equal(validatePipeName(legacy), null);
+  assert.notEqual(legacy, pipeNameFor("/tmp/repo", "child-1"));
   const socketPath = pipePathFor(name);
   assert.equal(socketPath.endsWith(`/${name}.sock`), true);
   assert.ok(Buffer.byteLength(socketPath) < 100);
@@ -74,7 +80,7 @@ test("settled notifications are versioned and strictly decoded", () => {
     v: NOTIFICATION_VERSION,
     turn: 3,
     status: "completed",
-    sessionFile: "/tmp/pi-hc/session.jsonl",
+    sessionFile: "/tmp/pi-ia/session.jsonl",
     at: "2026-11-21T00:00:00.000Z",
   };
   const decoded = decodePipeNotification(encodeFrame(frame).trim());
@@ -96,7 +102,7 @@ test("settled notifications are versioned and strictly decoded", () => {
     assert.throws(
       () => decodePipeNotification(JSON.stringify(payload)),
       (error: unknown) => {
-        assert.ok(error instanceof HcSubagentError);
+        assert.ok(error instanceof InteractiveSubagentError);
         assert.equal(error.code, "protocol");
         return true;
       },
@@ -169,7 +175,7 @@ test("server and client round trip ping, prompt, follow_up, interrupt, result, a
     await sleep(150);
     assert.equal(server.listening, false);
     await assert.rejects(() => new PipeClient(server.path).ping({ timeoutMs: 200 }), (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "unavailable");
+      assert.equal((error as InteractiveSubagentError).code, "unavailable");
       return true;
     });
     assert.deepEqual(calls, ["prompt:hello", "follow_up:true:more", "interrupt", "result", "shutdown"]);
@@ -220,13 +226,13 @@ test("blocked and timeout errors preserve stable codes", async () => {
   const client = new PipeClient(server.path);
   try {
     await assert.rejects(() => client.prompt("go"), (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "blocked");
-      assert.equal((error as HcSubagentError).hint, "attach");
-      assert.deepEqual((error as HcSubagentError).data, { kind: "permission" });
+      assert.equal((error as InteractiveSubagentError).code, "blocked");
+      assert.equal((error as InteractiveSubagentError).hint, "attach");
+      assert.deepEqual((error as InteractiveSubagentError).data, { kind: "permission" });
       return true;
     });
     await assert.rejects(() => client.followUp("slow", true, { timeoutMs: 40 }), (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "timeout");
+      assert.equal((error as InteractiveSubagentError).code, "timeout");
       return true;
     });
   } finally {

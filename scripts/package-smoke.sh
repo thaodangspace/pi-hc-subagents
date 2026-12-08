@@ -48,7 +48,7 @@ const pi = {
   sendMessage: () => {},
 };
 extension(pi);
-for (const expected of ["hc-subagents", "session_start"]) {
+for (const expected of ["interactive-subagents", "session_start"]) {
   if (!registrations.includes(expected)) {
     throw new Error(`packed extension did not register ${expected}`);
   }

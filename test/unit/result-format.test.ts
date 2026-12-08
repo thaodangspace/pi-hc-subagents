@@ -48,7 +48,7 @@ function narration(lineCount: number): string {
 
 const THREE_MIB = narration(12_500);
 
-const CONDENSED_NOTE = /^note: the child's report was condensed from \d+ KiB\/\d+ lines; full text is in the session file \(hc_subagent_control result verbosity:"full"\)$/;
+const CONDENSED_NOTE = /^note: the child's report was condensed from \d+ KiB\/\d+ lines; full text is in the session file \(interactive_subagent_control result verbosity:"full"\)$/;
 const RAW_FALLBACK_NOTE =
   /^note: the child did not include a ## Handoff section; this is its raw final message, condensed to the caller budget$/;
 const FULL_BUDGET_NOTE = /^note: the child's report was truncated at the full budget \(\d+ KiB\/\d+ lines\); the session file has the complete text$/;
@@ -488,7 +488,7 @@ test("formatAsyncResultContent keeps the envelope within 8 KiB for an over-budge
   assert.ok(content.split("\n").length <= 200);
   assert.doesNotMatch(content, /PREAMBLE NARRATION/);
   assert.match(content, /### Status/);
-  assert.equal(content.split("\n").at(-1), 'Full result: hc_subagent_control({ action: "result", id: "child-1" })');
+  assert.equal(content.split("\n").at(-1), 'Full result: interactive_subagent_control({ action: "result", id: "child-1" })');
 });
 
 const TERMINAL_FIXTURE: TerminalRecord = {

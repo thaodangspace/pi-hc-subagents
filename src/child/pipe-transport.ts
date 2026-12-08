@@ -7,7 +7,7 @@
  */
 import net from "node:net";
 
-import { HcSubagentError, toHcSubagentError, type HcSubagentErrorCode } from "../core/error.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError, type InteractiveSubagentErrorCode } from "../core/error.ts";
 import { splitCompleteLines } from "../core/jsonl.ts";
 import {
   MAX_PIPE_FRAME_BYTES,
@@ -15,6 +15,7 @@ import {
   decodePipeResponse,
   encodeFrame,
   pipeDir,
+  legacyPipeNameFor,
   pipeNameFor,
   pipePathFor,
   validatePipeName,
@@ -52,11 +53,11 @@ export interface PipeRequestOptions {
 
 let nextRequestId = 1;
 
-function responseError(response: Extract<PipeResponse, { type: "error" }>): HcSubagentError {
-  const code: HcSubagentErrorCode = KNOWN_CODES.has(response.code)
-    ? (response.code as HcSubagentErrorCode)
+function responseError(response: Extract<PipeResponse, { type: "error" }>): InteractiveSubagentError {
+  const code: InteractiveSubagentErrorCode = KNOWN_CODES.has(response.code)
+    ? (response.code as InteractiveSubagentErrorCode)
     : "unknown";
-  return new HcSubagentError(code, response.message, {
+  return new InteractiveSubagentError(code, response.message, {
     ...(response.hint === undefined ? {} : { hint: response.hint }),
     data: response.kind === undefined ? undefined : { kind: response.kind },
   });
@@ -104,7 +105,7 @@ export class PipeClient {
     options: PipeRequestOptions,
   ): Promise<Extract<PipeResponse, { type: "ok" }>> {
     if (options.signal?.aborted) {
-      return Promise.reject(new HcSubagentError("aborted", "pipe request aborted"));
+      return Promise.reject(new InteractiveSubagentError("aborted", "pipe request aborted"));
     }
     const id = `r${nextRequestId++}`;
     const timeoutMs = Math.max(1, options.timeoutMs ?? this.defaultTimeoutMs);
@@ -124,18 +125,18 @@ export class PipeClient {
         else if (response) resolve(response);
       };
 
-      const onAbort = () => finish(new HcSubagentError("aborted", "pipe request aborted"));
+      const onAbort = () => finish(new InteractiveSubagentError("aborted", "pipe request aborted"));
       options.signal?.addEventListener("abort", onAbort, { once: true });
 
       const timer = setTimeout(
-        () => finish(new HcSubagentError("timeout", "the child pipe did not respond in time")),
+        () => finish(new InteractiveSubagentError("timeout", "the child pipe did not respond in time")),
         timeoutMs,
       );
       timer.unref?.();
 
       socket.setEncoding("utf8");
       socket.setTimeout(PIPE_CONNECT_TIMEOUT_MS, () =>
-        finish(new HcSubagentError("timeout", "could not connect to the child pipe")),
+        finish(new InteractiveSubagentError("timeout", "could not connect to the child pipe")),
       );
       socket.once("connect", () => {
         socket.setTimeout(0);
@@ -144,7 +145,7 @@ export class PipeClient {
       socket.on("data", (chunk: string) => {
         buffer += chunk;
         if (Buffer.byteLength(buffer, "utf8") > MAX_PIPE_FRAME_BYTES) {
-          finish(new HcSubagentError("protocol", "child pipe response exceeds the size limit"));
+          finish(new InteractiveSubagentError("protocol", "child pipe response exceeds the size limit"));
           return;
         }
         const split = splitCompleteLines(buffer);
@@ -167,10 +168,10 @@ export class PipeClient {
         }
       });
       socket.once("error", (error) => {
-        finish(toHcSubagentError(error, "unavailable"));
+        finish(toInteractiveSubagentError(error, "unavailable"));
       });
       socket.once("close", () => {
-        if (!settled) finish(new HcSubagentError("unavailable", "the child pipe closed before responding"));
+        if (!settled) finish(new InteractiveSubagentError("unavailable", "the child pipe closed before responding"));
       });
     });
   }
@@ -179,8 +180,63 @@ export class PipeClient {
 export function pipeClientFor(parentCwd: string, childId: string, pipeName?: string): PipeClient {
   const name = pipeName ?? pipeNameFor(parentCwd, childId);
   const issue = validatePipeName(name);
-  if (issue) throw new HcSubagentError("validation", issue);
+  if (issue) throw new InteractiveSubagentError("validation", issue);
   return new PipeClient(pipePathFor(name));
+}
+
+/**
+ * Pipe client that also accepts the pre-rebrand socket name.
+ *
+ * A live child keeps the pipe it was started with, so an upgrade must be able
+ * to reach a child an older parent launched. The canonical name is always
+ * tried first and the legacy name is only a fallback for the same child.
+ */
+export function pipeClientForChild(parentCwd: string, childId: string, pipeName?: string): PipeClient[] {
+  const names = new Set<string>();
+  if (pipeName && pipeName.length > 0) names.add(pipeName);
+  names.add(pipeNameFor(parentCwd, childId));
+  names.add(legacyPipeNameFor(parentCwd, childId));
+  const clients: PipeClient[] = [];
+  for (const name of names) {
+    const issue = validatePipeName(name);
+    if (issue) continue;
+    clients.push(new PipeClient(pipePathFor(name)));
+  }
+  return clients;
+}
+
+/**
+ * Resolve the first pipe that answers `ping`.
+ *
+ * Returns `client: null` when no candidate answers, so a caller that requires a
+ * live child fails with its own richer error instead of a transport error.
+ */
+export async function connectChildPipe(
+  parentCwd: string,
+  childId: string,
+  options: { pipeName?: string; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<{ client: PipeClient | null; lastError: InteractiveSubagentError | null }> {
+  const clients = pipeClientForChild(parentCwd, childId, options.pipeName);
+  // One budget for the whole resolution, not one per candidate name.
+  const perAttempt =
+    options.timeoutMs === undefined ? undefined : Math.max(500, Math.floor(options.timeoutMs / clients.length));
+  let lastError: InteractiveSubagentError | null = null;
+  for (const client of clients) {
+    try {
+      await waitForPipe(client, {
+        ...(perAttempt === undefined ? {} : { timeoutMs: perAttempt }),
+        intervalMs: 50,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+      return { client, lastError: null };
+    } catch (error) {
+      const normalized = toInteractiveSubagentError(error, "unavailable");
+      if (options.signal?.aborted) throw normalized;
+      if (normalized.code !== "unavailable" && normalized.code !== "timeout") throw normalized;
+      lastError = normalized;
+    }
+  }
+  return { client: null, lastError };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -199,15 +255,15 @@ export async function waitForPipe(
   const intervalMs = Math.max(25, options.intervalMs ?? 100);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (options.signal?.aborted) throw new HcSubagentError("aborted", "pipe wait aborted");
+    if (options.signal?.aborted) throw new InteractiveSubagentError("aborted", "pipe wait aborted");
     try {
       await client.ping({ timeoutMs: Math.min(1000, Math.max(100, deadline - Date.now())) });
       return;
     } catch (error) {
-      const normalized = toHcSubagentError(error, "unavailable");
+      const normalized = toInteractiveSubagentError(error, "unavailable");
       if (normalized.code !== "unavailable" && normalized.code !== "timeout") throw normalized;
       if (Date.now() >= deadline) {
-        throw new HcSubagentError("unavailable", "the child private pipe did not become available", {
+        throw new InteractiveSubagentError("unavailable", "the child private pipe did not become available", {
           hint: "the child may still be starting, or it was spawned without child.ts",
           cause: error,
         });
@@ -233,9 +289,9 @@ export interface NotificationSubscriptionOptions {
   signal?: AbortSignal;
   onSettled(notification: PipeNotification): void;
   /** Terminal, non-retryable transport failure (for example a protocol violation). */
-  onTransportError?(error: HcSubagentError): void;
+  onTransportError?(error: InteractiveSubagentError): void;
   /** Terminal: the reconnect budget is exhausted. */
-  onDegraded?(error: HcSubagentError): void;
+  onDegraded?(error: InteractiveSubagentError): void;
   /** Called before each scheduled retry; `attempt` is 1-based. */
   onReconnect?(attempt: number, delayMs: number): void;
   backoffMs?: readonly number[];
@@ -247,7 +303,7 @@ export interface NotificationSubscription {
   readonly path: string;
   readonly state: NotificationSubscriptionState;
   readonly reconnects: number;
-  readonly lastError: HcSubagentError | null;
+  readonly lastError: InteractiveSubagentError | null;
   close(): void;
 }
 
@@ -279,7 +335,7 @@ export function subscribeChildNotifications(
   options: NotificationSubscriptionOptions,
 ): NotificationSubscription {
   const issue = validatePipeName(options.pipeName);
-  if (issue) throw new HcSubagentError("validation", issue);
+  if (issue) throw new InteractiveSubagentError("validation", issue);
   const socketPath = pipePathFor(options.pipeName, options.dir ?? pipeDir());
   const backoff = options.backoffMs ?? DEFAULT_NOTIFICATION_BACKOFF_MS;
   const scheduleFn = options.schedule ?? defaultSchedule;
@@ -290,7 +346,7 @@ export function subscribeChildNotifications(
   let buffer = "";
   let attempts = 0;
   let reconnects = 0;
-  let lastError: HcSubagentError | null = null;
+  let lastError: InteractiveSubagentError | null = null;
   let hadConnection = false;
   let closed = false;
   let terminal = false;
@@ -318,7 +374,7 @@ export function subscribeChildNotifications(
   };
 
   /** The first terminal condition wins; later events are dropped. */
-  const settleTerminal = (kind: "error" | "degraded", error: HcSubagentError): void => {
+  const settleTerminal = (kind: "error" | "degraded", error: InteractiveSubagentError): void => {
     if (terminal || closed) return;
     terminal = true;
     current = kind === "error" ? "closed" : "degraded";
@@ -334,12 +390,12 @@ export function subscribeChildNotifications(
   };
 
   const protocolError = (message: string): void => {
-    settleTerminal("error", new HcSubagentError("protocol", message));
+    settleTerminal("error", new InteractiveSubagentError("protocol", message));
   };
 
   const degrade = (): void => {
     const cause = lastError;
-    const error = new HcSubagentError(
+    const error = new InteractiveSubagentError(
       "unavailable",
       `the child notification pipe did not reconnect after ${attempts} attempt(s)`,
       {
@@ -376,7 +432,7 @@ export function subscribeChildNotifications(
         connect();
       }, delayMs);
     } catch (error) {
-      settleTerminal("degraded", toHcSubagentError(error, "unavailable"));
+      settleTerminal("degraded", toInteractiveSubagentError(error, "unavailable"));
       return;
     }
     if (!fired) {
@@ -388,7 +444,7 @@ export function subscribeChildNotifications(
     }
   };
 
-  const onDisconnect = (error: HcSubagentError | null): void => {
+  const onDisconnect = (error: InteractiveSubagentError | null): void => {
     if (closed || terminal) return;
     if (error) lastError = error;
     scheduleReconnect();
@@ -414,7 +470,7 @@ export function subscribeChildNotifications(
     try {
       notification = decodePipeNotification(line);
     } catch (error) {
-      protocolError(toHcSubagentError(error, "protocol").message);
+      protocolError(toInteractiveSubagentError(error, "protocol").message);
       return;
     }
     containedRun(() => options.onSettled(notification));
@@ -443,7 +499,7 @@ export function subscribeChildNotifications(
     try {
       target = net.createConnection(socketPath);
     } catch (error) {
-      lastError = toHcSubagentError(error, "unavailable");
+      lastError = toInteractiveSubagentError(error, "unavailable");
       scheduleReconnect();
       return;
     }
@@ -465,12 +521,12 @@ export function subscribeChildNotifications(
     target.once("error", (error: Error) => {
       if (socket !== target) return;
       forgetSocket(target);
-      onDisconnect(toHcSubagentError(error, "unavailable"));
+      onDisconnect(toInteractiveSubagentError(error, "unavailable"));
     });
     target.once("close", () => {
       if (socket !== target) return;
       forgetSocket(target);
-      onDisconnect(new HcSubagentError("unavailable", "the child notification pipe closed"));
+      onDisconnect(new InteractiveSubagentError("unavailable", "the child notification pipe closed"));
     });
   };
 
@@ -501,7 +557,7 @@ export function subscribeChildNotifications(
     get reconnects(): number {
       return reconnects;
     },
-    get lastError(): HcSubagentError | null {
+    get lastError(): InteractiveSubagentError | null {
       return lastError;
     },
     close,

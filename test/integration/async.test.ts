@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { MonitorManager } from "../../src/runtime/async-monitor.ts";
 import { Notifier, type NotificationMessage } from "../../src/runtime/notifier.ts";
-import { HcSubagentsWidget } from "../../src/ui/widget.ts";
+import { InteractiveSubagentsWidget } from "../../src/ui/widget.ts";
 import { Registry } from "../../src/runtime/registry.ts";
 import { Scheduler } from "../../src/runtime/scheduler.ts";
 import { createRuntime } from "../../src/runtime/runtime.ts";
@@ -44,7 +44,7 @@ async function createHarness(
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 30_000, ...options.config }),
     "utf8",
   );
@@ -54,8 +54,8 @@ async function createHarness(
     parentSessionId: "it-async-parent",
     env: {
       ...isolated.env,
-      PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-      PI_HC_TEST_CHILD_MODE: mode,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: mode,
     },
     agentDir,
   });
@@ -84,7 +84,7 @@ async function createHarness(
   let controlDefinition: any;
   const pi = {
     registerTool(value: any) {
-      if (value.name === "hc_subagent") definition = value;
+      if (value.name === "interactive_subagent") definition = value;
       else controlDefinition = value;
     },
     sendMessage: (message: NotificationMessage, sendOptions?: object) => messages.push({ message, ...(sendOptions ? { options: sendOptions as Sent["options"] } : {}) }),
@@ -141,11 +141,11 @@ test("background spawn returns immediately and delivers exactly one custom messa
     assert.equal(result.isError, false);
     assert.equal(result.details.background, true);
     assert.equal(result.details.state, "starting");
-    assert.match(result.content[0]?.text ?? "", /started hc-reviewer-/);
+    assert.match(result.content[0]?.text ?? "", /started ia-reviewer-/);
     assert.match(result.content[0]?.text ?? "", /custom message/);
 
     const sent = await harness.waitFor(() => (harness.messages.length > 0 ? harness.messages[0] : undefined));
-    assert.equal(sent.message.customType, "hc-subagent-result");
+    assert.equal(sent.message.customType, "interactive-subagent-result");
     assert.deepEqual(sent.options, { triggerTurn: true });
     assert.match(sent.message.content, /Fake child result: task complete\./);
 
@@ -252,7 +252,7 @@ test("a blocked background child sends one actionable message per episode", { sk
   try {
     const result = await harness.execute({ agent: "reviewer", task: "Need a permission.", background: true });
     const sent = await harness.waitFor(() => (harness.messages.length > 0 ? harness.messages[0] : undefined));
-    assert.equal(sent.message.customType, "hc-subagent-result");
+    assert.equal(sent.message.customType, "interactive-subagent-result");
     assert.match(sent.message.content, /\[Subagent blocked/);
     assert.match(sent.message.content, /permission/);
     assert.match(sent.message.content, /hc attach t\d+/);
@@ -342,7 +342,7 @@ test("widget shows active children and clears without task text", { skip: !avail
   const harness = await createHarness("success");
   const statuses: Array<string | undefined> = [];
   const widgets: Array<string[] | undefined> = [];
-  const widget = new HcSubagentsWidget(
+  const widget = new InteractiveSubagentsWidget(
     {
       setStatus: (_key, text) => statuses.push(text),
       setWidget: (_key, content) => widgets.push(content),
@@ -380,7 +380,7 @@ test("defaultMode async makes background the default and notify none suppresses 
   try {
     const result = await harness.execute({ agent: "reviewer", task: "Default async." });
     assert.equal(result.details.background, true);
-    assert.match(result.content[0]?.text ?? "", /started hc-reviewer-/);
+    assert.match(result.content[0]?.text ?? "", /started ia-reviewer-/);
     await harness.waitFor(() => {
       const current = harness.session.registry.get(result.details.childId);
       return current?.state === "completed" ? current : undefined;

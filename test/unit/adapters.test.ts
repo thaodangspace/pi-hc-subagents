@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentDefinition } from "../../src/agents/agents.ts";
 import { PiSessionResultAdapter } from "../../src/child/pi-result-adapter.ts";
 import { DEFAULT_CONFIG } from "../../src/config/schema.ts";
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import {
   ProviderRegistry,
   ResultAdapterRegistry,
@@ -17,7 +17,7 @@ import {
   type SpawnRequest,
   type SubagentProvider,
 } from "../../src/intertool/adapters.ts";
-import { HcLocalProvider } from "../../src/intertool/hc-local-provider.ts";
+import { HerdrCoreProvider } from "../../src/intertool/herdr-core-provider.ts";
 import { IntertoolServiceV1 } from "../../src/intertool/service.ts";
 import type { SubagentEvent } from "../../src/intertool/events.ts";
 import { Registry } from "../../src/runtime/registry.ts";
@@ -123,7 +123,7 @@ test("provider selection is ordered, unregisters cleanly, and contains canHandle
   assert.equal(selected.provider?.id, "good");
   assert.equal(selected.failures[0]?.adapter, "bad");
   assert.throws(() => registry.register(good), (error: unknown) => {
-    assert.equal((error as HcSubagentError).code, "validation");
+    assert.equal((error as InteractiveSubagentError).code, "validation");
     return true;
   });
   off();
@@ -185,7 +185,7 @@ test("pi result adapter reads result.json first and falls back to session JSONL"
       }),
     );
     const stored = await adapter.read({
-      provider: "hc-local",
+      provider: "herdr-core",
       childId: "stored-child",
       runId: "run-1",
       terminal: "t1",
@@ -196,7 +196,7 @@ test("pi result adapter reads result.json first and falls back to session JSONL"
     assert.equal(stored.state, "completed");
 
     const parsed = await adapter.read({
-      provider: "hc-local",
+      provider: "herdr-core",
       childId: "session-child",
       runId: "run-2",
       terminal: "t2",
@@ -208,11 +208,11 @@ test("pi result adapter reads result.json first and falls back to session JSONL"
     assert.equal(parsed.text, "Final answer.");
     assert.equal(parsed.usage?.totalTokens, 15);
 
-    assert.equal(adapter.canHandle({ provider: "hc-local", sessionFile: "/tmp/missing.jsonl" }), false);
+    assert.equal(adapter.canHandle({ provider: "herdr-core", sessionFile: "/tmp/missing.jsonl" }), false);
     await assert.rejects(
-      adapter.read({ provider: "hc-local", childId: "none", runId: "none" }),
+      adapter.read({ provider: "herdr-core", childId: "none", runId: "none" }),
       (error: unknown) => {
-        assert.equal((error as HcSubagentError).code, "not_found");
+        assert.equal((error as InteractiveSubagentError).code, "not_found");
         return true;
       },
     );
@@ -226,7 +226,7 @@ test("service spawn fails with unsupported_backend when no provider claims the r
   await assert.rejects(
     service.spawn({ agent: "reviewer", task: "work", backend: "missing" }),
     (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "unsupported_backend");
+      assert.equal((error as InteractiveSubagentError).code, "unsupported_backend");
       return true;
     },
   );
@@ -268,7 +268,7 @@ test("provider spawn errors are normalized and do not escape as unknown failures
   await assert.rejects(
     service.spawn({ agent: "reviewer", task: "work", backend: "exploding" }),
     (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "spawn_failed");
+      assert.equal((error as InteractiveSubagentError).code, "spawn_failed");
       assert.match((error as Error).message, /provider exploded/);
       return true;
     },
@@ -381,7 +381,7 @@ test("providers cannot bypass project trust or concurrency validation", async ()
   await assert.rejects(
     service.spawn({ agent: "project-reviewer", task: "review", backend: "trust-check" }),
     (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "project_agent_not_trusted");
+      assert.equal((error as InteractiveSubagentError).code, "project_agent_not_trusted");
       return true;
     },
   );
@@ -408,10 +408,11 @@ test("providers cannot bypass project trust or concurrency validation", async ()
   assert.equal(session.scheduler.activeCount, 0);
 });
 
-test("the built-in hc-local provider only claims local or unset backends", () => {
-  const provider = new HcLocalProvider(fakeSession());
-  assert.equal(provider.id, "hc-local");
+test("the built-in herdr-core provider claims herdr-core, legacy hc-local, and unset backends", () => {
+  const provider = new HerdrCoreProvider(fakeSession());
+  assert.equal(provider.id, "herdr-core");
   assert.equal(provider.canHandle({ agent: "reviewer", task: "x" }), true);
+  assert.equal(provider.canHandle({ agent: "reviewer", task: "x", backend: "herdr-core" }), true);
   assert.equal(provider.canHandle({ agent: "reviewer", task: "x", backend: "hc-local" }), true);
   assert.equal(provider.canHandle({ agent: "reviewer", task: "x", backend: "remote" }), false);
 });

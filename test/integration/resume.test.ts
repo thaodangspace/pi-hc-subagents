@@ -43,7 +43,7 @@ test("resume restores only this parent's runs and keeps result.json readable", {
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000 }),
     "utf8",
   );
@@ -53,7 +53,7 @@ test("resume restores only this parent's runs and keeps result.json readable", {
       cwd: isolated.root,
       trusted: true,
       parentSessionId: "resume-parent-a",
-      env: { ...isolated.env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild },
+      env: { ...isolated.env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild },
       agentDir,
     });
     assert.equal(runtime.available, true);
@@ -129,7 +129,7 @@ test("resume restores only this parent's runs and keeps result.json readable", {
       [],
     );
     const otherRegistry = new Registry();
-    const other = await reconcileRuns({ registry: otherRegistry, summaries: [], core: runtime.core });
+    const other = await reconcileRuns({ registry: otherRegistry, summaries: [], backend: runtime.backend });
     assert.equal(other.restored.length, 0);
 
     // The owning parent reconstructs it from session entries and run.json.
@@ -141,7 +141,7 @@ test("resume restores only this parent's runs and keeps result.json readable", {
     const resumed = await reconcileRuns({
       registry: resumedRegistry,
       summaries: [...ownSummaries, ...diskSummaries],
-      core: runtime.core,
+      backend: runtime.backend,
     });
     assert.equal(resumed.restored.length, 1);
     assert.equal(resumed.restored[0]?.childId, completed.childId);
@@ -162,12 +162,12 @@ test("resume restores only this parent's runs and keeps result.json readable", {
     const stale = await reconcileRuns({
       registry: staleRegistry,
       summaries: [runMetadataToSummary(staleMetadata)],
-      core: runtime.core,
+      backend: runtime.backend,
     });
     assert.equal(stale.restored[0]?.state, "failed");
     assert.equal(stale.restored[0]?.turns[0]?.outcome, "exited");
 
-    await runtime.core.kill(completed.terminal).catch(() => {});
+    await runtime.backend.kill(completed.terminal).catch(() => {});
     session.monitors?.stopAll();
     session.notifier?.dispose();
   } finally {
@@ -180,7 +180,7 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 20_000 }),
     "utf8",
   );
@@ -192,7 +192,7 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
       cwd: isolated.root,
       trusted: true,
       parentSessionId: "resume-parent-c",
-      env: { ...isolated.env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: "pipe-flat-turn" },
+      env: { ...isolated.env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "pipe-flat-turn" },
       agentDir,
     });
     assert.equal(runtime.available, true);
@@ -216,8 +216,8 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
     };
     registerSpawnTool(pi as never, () => session);
     registerControlTool(pi as never, () => session);
-    assert.ok(tools.hc_subagent, "spawn tool registered");
-    assert.ok(tools.hc_subagent_control, "control tool registered");
+    assert.ok(tools.interactive_subagent, "spawn tool registered");
+    assert.ok(tools.interactive_subagent_control, "control tool registered");
     const ctx = {
       cwd: isolated.root,
       hasUI: false,
@@ -225,7 +225,7 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
       ui: { notify: () => {}, confirm: async () => false },
     } as never;
 
-    const started = await tools.hc_subagent.execute(
+    const started = await tools.interactive_subagent.execute(
       "call-1",
       { agent: "reviewer", task: "first turn", background: true },
       undefined,
@@ -242,7 +242,7 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
     assert.ok(firstSettledAt, "the settled turn carries its settle time");
 
     // A follow-up with wait:false settles under a monitor instead of the caller.
-    const sent = await tools.hc_subagent_control.execute(
+    const sent = await tools.interactive_subagent_control.execute(
       "call-2",
       { action: "send", id: childId, message: "second turn", wait: false },
       undefined,
@@ -267,7 +267,7 @@ test("two settles sharing one hc turn each deliver their own notification", { sk
     assert.match(messages[1]?.content ?? "", /^status: failed$/m);
     assert.match(messages[1]?.content ?? "", /Fake follow-up result: second turn/);
 
-    await runtime.core.kill(firstSettle.terminal).catch(() => {});
+    await runtime.backend.kill(firstSettle.terminal).catch(() => {});
     session.monitors?.stopAll();
     session.notifier?.dispose();
   } finally {

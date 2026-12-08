@@ -1,7 +1,7 @@
 /**
  * Start a background run.
  *
- * Shared by the `hc_subagent` tool (background mode) and the intertool
+ * Shared by the `interactive_subagent` tool (background mode) and the intertool
  * service. It applies the same agent resolution, trust, concurrency, run-dir,
  * spawn, and monitor rules as the synchronous path.
  */
@@ -20,8 +20,9 @@ import { authorizeProjectAgent } from "../agents/project-policy.ts";
 import { buildSpawnPlan } from "../child/child-command.ts";
 import { createSubagentRecord, spawnChild } from "../child/child-spawn.ts";
 import { createRunPaths } from "../child/paths.ts";
+import { HERDR_CORE_PROVIDER_ID } from "../intertool/provider-id.ts";
 import { locateSessionFile } from "../child/session-locate.ts";
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 import type { ToolSession } from "../tools/session.ts";
 import { ChildStateMachine } from "./state-machine.ts";
 import { defaultMonitorHooks } from "./run-hooks.ts";
@@ -48,7 +49,7 @@ export interface StartBackgroundRunRequest {
   /** Explicit pre-approval for trusted project agents. */
   allowProjectAgents: boolean;
   promptProjectAgent?: (agent: AgentDefinition) => Promise<boolean>;
-  /** Provider id recorded on the run; defaults to `hc-local`. */
+  /** Provider id recorded on the run; defaults to `herdr-core`. */
   provider?: string;
   /**
    * Validation already performed through a `ProviderHost`. When present the
@@ -80,7 +81,7 @@ export async function startBackgroundRun(
 ): Promise<StartedBackgroundRun> {
   const { runtime, scheduler, registry } = session;
   if (!session.monitors) {
-    throw new HcSubagentError("unavailable", "background monitors are not initialized");
+    throw new InteractiveSubagentError("unavailable", "background monitors are not initialized");
   }
 
   let agent: AgentDefinition;
@@ -136,10 +137,10 @@ export async function startBackgroundRun(
     });
 
     const turnStartedAtMs = Date.now();
-    const spawned = await spawnChild(runtime.core, plan, {
+    const spawned = await spawnChild(runtime.backend, plan, {
       origin: request.origin,
       background: true,
-      provider: request.provider ?? "hc-local",
+      provider: request.provider ?? HERDR_CORE_PROVIDER_ID,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
 
@@ -150,7 +151,7 @@ export async function startBackgroundRun(
         background: true,
         now: () => new Date(),
         turnStartedAtMs,
-        provider: request.provider ?? "hc-local",
+        provider: request.provider ?? HERDR_CORE_PROVIDER_ID,
       }),
     );
 

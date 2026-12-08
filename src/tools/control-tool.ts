@@ -1,5 +1,5 @@
 /**
- * `hc_subagent_control` — inspect and manage children owned by this parent.
+ * `interactive_subagent_control` — inspect and manage children owned by this parent.
  *
  * Milestone 3 adds `send` over the private child pipe. Screen output remains
  * lossy and is never treated as the result.
@@ -14,9 +14,9 @@ import { waitForChild } from "../child/wait-child.ts";
 import { updateRunMetadataFile } from "../child/child-spawn.ts";
 import { locateSessionFile } from "../child/session-locate.ts";
 import { parseSessionWithRetry } from "../child/session-read.ts";
-import { describeHcError, toHcSubagentError } from "../core/error.ts";
+import { describeCoreError, toInteractiveSubagentError } from "../core/error.ts";
 import { stripControlCharacters } from "../core/jsonl.ts";
-import type { TerminalRecord } from "../core/hc-types.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
 import { formatCandidates, resolveChildId } from "../runtime/id-resolve.ts";
 import {
   type ModelFacingResult,
@@ -37,6 +37,7 @@ import { renderSubagentToolResult } from "../ui/renderers.ts";
 import type { SubagentRecord, SubagentState } from "../runtime/types.ts";
 import { finalizeFromSession } from "../runtime/finalize.ts";
 import { sendFollowUp } from "../runtime/follow-up.ts";
+import { CONTROL_TOOL_NAME } from "./names.ts";
 import type { ToolSession } from "./session.ts";
 
 const ControlParams = Type.Object({
@@ -100,7 +101,7 @@ function errorResult(
   details: SubagentResultDetails,
 ): AgentToolResult<SubagentResultDetails> {
   return {
-    content: [{ type: "text", text: `[hc_subagent_control failed]\n${message}` }],
+    content: [{ type: "text", text: `[${CONTROL_TOOL_NAME} failed]\n${message}` }],
     details: { ...details, error: message, code },
     isError: true,
   };
@@ -141,7 +142,7 @@ async function findSessionFile(session: ToolSession, record: SubagentRecord, tim
   }).catch(() => null);
   if (file) {
     session.registry.update(record.childId, { sessionFile: file });
-    void session.runtime.core.label(record.terminal, { "pi-hc-session": file }).catch(() => {});
+    void session.runtime.backend.label(record.terminal, { "interactive-subagent-session": file }).catch(() => {});
   }
   return file;
 }
@@ -162,7 +163,7 @@ interface CollectedResult {
 async function collectResult(
   session: ToolSession,
   record: SubagentRecord,
-  terminal: TerminalRecord,
+  terminal: TerminalSnapshot,
   final: boolean,
   verbosity?: ResultVerbosity,
   waitMs = 2000,
@@ -336,7 +337,7 @@ async function waitAction(
       session.notifier?.markResultDelivered(stored.record);
       return stored.result;
     }
-    const existing = await session.runtime.core.tryGet(record.terminal);
+    const existing = await session.runtime.backend.tryGet(record.terminal);
     if (!existing) {
       return errorResult(
         `terminal ${record.terminal} is gone and no result file was found`,
@@ -349,7 +350,7 @@ async function waitAction(
     return collected.result;
   }
 
-  let terminal = await session.runtime.core.tryGet(record.terminal);
+  let terminal = await session.runtime.backend.tryGet(record.terminal);
   if (!terminal) {
     return errorResult(`terminal ${record.terminal} no longer exists`, "not_found", detailsFor(record, { code: "not_found" }));
   }
@@ -370,7 +371,7 @@ async function waitAction(
   if (record.pipeName) session.settleHints?.start(record.childId, record.pipeName);
   const wake = wakeSourceFor(session.settleHints, record.childId);
   const outcome = await waitForChild({
-    core: session.runtime.core,
+    backend: session.runtime.backend,
     terminal: record.terminal,
     machine,
     pollIntervalMs: session.runtime.config.pollIntervalMs,
@@ -393,7 +394,7 @@ async function waitAction(
       const message = outcome.transition.type === "blocked" ? outcome.transition.message : null;
       let screenTail = "";
       try {
-        screenTail = truncateForModel(stripControlCharacters((await session.runtime.core.read(record.terminal, 40)).text), {
+        screenTail = truncateForModel(stripControlCharacters((await session.runtime.backend.read(record.terminal, 40)).text), {
           maxBytes: 4000,
           maxLines: 40,
         }).text;
@@ -475,7 +476,7 @@ async function outputAction(
 ): Promise<AgentToolResult<SubagentResultDetails>> {
   const lines = Math.min(1000, Math.max(1, Math.round(params.lines ?? 60)));
   try {
-    const read = await session.runtime.core.read(record.terminal, lines);
+    const read = await session.runtime.backend.read(record.terminal, lines);
     const text = truncateForModel(stripControlCharacters(read.text), { maxBytes: 20 * 1024, maxLines: 200 }).text;
     const content = [
       "[Subagent screen output — lossy, not a result]",
@@ -491,8 +492,8 @@ async function outputAction(
       details: { ...detailsFor(record), lossy: true } as SubagentResultDetails & { lossy: boolean },
     };
   } catch (error) {
-    const normalized = toHcSubagentError(error);
-    return errorResult(describeHcError(error), normalized.code, detailsFor(record, { code: normalized.code }));
+    const normalized = toInteractiveSubagentError(error);
+    return errorResult(describeCoreError(error), normalized.code, detailsFor(record, { code: normalized.code }));
   }
 }
 
@@ -508,7 +509,7 @@ async function resultAction(
     return stored.result;
   }
   if (isTerminalRecord(record)) {
-    const terminal = await session.runtime.core.tryGet(record.terminal);
+    const terminal = await session.runtime.backend.tryGet(record.terminal);
     if (!terminal) {
       return errorResult(
         `terminal ${record.terminal} is gone and no result file was found`,
@@ -521,7 +522,7 @@ async function resultAction(
     return collected.result;
   }
 
-  const terminal = await session.runtime.core.tryGet(record.terminal);
+  const terminal = await session.runtime.backend.tryGet(record.terminal);
   if (!terminal) {
     return errorResult(`terminal ${record.terminal} no longer exists`, "not_found", detailsFor(record, { code: "not_found" }));
   }
@@ -570,8 +571,8 @@ async function interruptAction(
   record: SubagentRecord,
 ): Promise<AgentToolResult<SubagentResultDetails>> {
   try {
-    const result = await session.runtime.core.interrupt(record.terminal);
-    const terminal = await session.runtime.core.tryGet(record.terminal);
+    const result = await session.runtime.backend.interrupt(record.terminal);
+    const terminal = await session.runtime.backend.tryGet(record.terminal);
     if (terminal) session.registry.applyTerminal(record.childId, terminal);
     return {
       content: [
@@ -585,8 +586,8 @@ async function interruptAction(
       },
     };
   } catch (error) {
-    const normalized = toHcSubagentError(error);
-    return errorResult(describeHcError(error), normalized.code, detailsFor(record, { code: normalized.code }));
+    const normalized = toInteractiveSubagentError(error);
+    return errorResult(describeCoreError(error), normalized.code, detailsFor(record, { code: normalized.code }));
   }
 }
 
@@ -597,15 +598,15 @@ async function killAction(
   session.monitors?.stop(record.childId);
   let terminalError: string | null = null;
   try {
-    await session.runtime.core.kill(record.terminal);
+    await session.runtime.backend.kill(record.terminal);
   } catch (error) {
-    const normalized = toHcSubagentError(error);
-    if (normalized.code !== "not_found" && normalized.code !== "finished") terminalError = describeHcError(error);
+    const normalized = toInteractiveSubagentError(error);
+    if (normalized.code !== "not_found" && normalized.code !== "finished") terminalError = describeCoreError(error);
   }
   if (terminalError) {
     return errorResult(terminalError, "unavailable", detailsFor(record, { code: "unavailable" }));
   }
-  await session.runtime.core.remove(record.terminal).catch(() => {});
+  await session.runtime.backend.remove(record.terminal).catch(() => {});
   const now = new Date().toISOString();
   const updated = session.registry.update(record.childId, {
     state: "cancelled",
@@ -711,7 +712,7 @@ async function sendAction(
     const hint =
       outcome.record.background && session.monitors
         ? "The result will be delivered as a custom message when the new turn settles."
-        : "Use hc_subagent_control wait or result to retrieve the new turn.";
+        : `Use ${CONTROL_TOOL_NAME} wait or result to retrieve the new turn.`;
     return {
       content: [
         {
@@ -726,9 +727,9 @@ async function sendAction(
       details: detailsFor(outcome.record, { state: "working", outcome: null }),
     };
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     const hint = normalized.hint ? `\n${normalized.hint}` : "";
-    return errorResult(`${describeHcError(error)}${hint}`, normalized.code, detailsFor(record, { code: normalized.code }));
+    return errorResult(`${describeCoreError(error)}${hint}`, normalized.code, detailsFor(record, { code: normalized.code }));
   }
 }
 
@@ -742,18 +743,18 @@ export function registerControlTool(
   options: ControlToolOptions = {},
 ): void {
   pi.registerTool({
-    name: "hc_subagent_control",
+    name: CONTROL_TOOL_NAME,
     ...(options.exposure === "model-only" ? { exposure: "model-only" as const } : {}),
-    label: "HC Subagent Control",
+    label: "Interactive Subagent Control",
     description:
-      "Inspect and manage hc subagents owned by this session: list, wait, output, result, attach, interrupt, kill, send. send only works while the child is live; a child cannot be resumed after /reload or a parent restart.",
+      "Inspect and manage interactive subagents owned by this session: list, wait, output, result, attach, interrupt, kill, send. send only works while the child is live; a child cannot be resumed after /reload or a parent restart.",
     promptSnippet:
-      "Inspect or manage hc subagents (list, wait, output, result, attach, interrupt, kill, send).",
+      "Inspect or manage interactive subagents (list, wait, output, result, attach, interrupt, kill, send).",
     promptGuidelines: [
-      "Use hc_subagent_control wait or result instead of sleeping or polling for a subagent.",
-      "Use hc_subagent_control output only for debugging; screen output is lossy and never the authoritative result.",
-      "Never answer a blocked subagent's dialog; use hc_subagent_control attach to tell the user how to attach.",
-      "Use hc_subagent_control send for a follow-up only while the child is live; it appends a new turn and never types into the terminal.",
+      `Use ${CONTROL_TOOL_NAME} wait or result instead of sleeping or polling for a subagent.`,
+      `Use ${CONTROL_TOOL_NAME} output only for debugging; screen output is lossy and never the authoritative result.`,
+      `Never answer a blocked subagent's dialog; use ${CONTROL_TOOL_NAME} attach to tell the user how to attach.`,
+      `Use ${CONTROL_TOOL_NAME} send for a follow-up only while the child is live; it appends a new turn and never types into the terminal.`,
       "After /reload or a parent restart a child cannot be resumed or reattached; start a new child instead of trying send.",
     ],
     parameters: ControlParams,
@@ -763,7 +764,7 @@ export function registerControlTool(
     async execute(_toolCallId, params, signal) {
       const session = getSession();
       if (!session) {
-        return errorResult("hc-subagents is not ready", "unavailable", unknownDetails());
+        return errorResult("interactive-subagents is not ready", "unavailable", unknownDetails());
       }
       const timeoutIssue = validateTimeout(params.timeoutMs);
       if (timeoutIssue) return errorResult(timeoutIssue, "validation", unknownDetails());

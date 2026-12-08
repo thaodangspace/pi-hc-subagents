@@ -1,30 +1,28 @@
 /**
- * Poll `terminal.get` and drive the pure state machine.
+ * Poll the terminal backend and drive the pure state machine.
  *
  * This is the single wait loop used by sync spawn, control wait, and (later)
  * async monitors. Blocked is returned immediately for sync callers; monitors
  * can continue observing after a blocked episode.
  */
-import type { CoreClient } from "../core/core-client.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
-import type { CoreEvent, TerminalRecord } from "../core/hc-types.ts";
-import { HC_MIN_VERSION, compareVersions, decodeCoreEvent } from "../core/hc-types.ts";
+import type { TerminalBackend, TerminalSnapshot } from "../backend/terminal-backend.ts";
+import { toInteractiveSubagentError } from "../core/error.ts";
 import { ChildStateMachine, observationFromTerminal, type Transition } from "../runtime/state-machine.ts";
 import { WakeGate, type WakeSource } from "../runtime/wake-gate.ts";
 
 export type ObservedBy = "push" | "poll";
 
 export type WaitOutcome =
-  | { kind: "settled"; terminal: TerminalRecord; transition: Transition; observedBy: ObservedBy }
-  | { kind: "blocked"; terminal: TerminalRecord; transition: Transition; episode: number }
-  | { kind: "exited"; terminal: TerminalRecord }
-  | { kind: "startup_timeout"; terminal: TerminalRecord | null }
-  | { kind: "wait_timeout"; terminal: TerminalRecord | null }
-  | { kind: "cancelled"; terminal: TerminalRecord | null; reason: string }
+  | { kind: "settled"; terminal: TerminalSnapshot; transition: Transition; observedBy: ObservedBy }
+  | { kind: "blocked"; terminal: TerminalSnapshot; transition: Transition; episode: number }
+  | { kind: "exited"; terminal: TerminalSnapshot }
+  | { kind: "startup_timeout"; terminal: TerminalSnapshot | null }
+  | { kind: "wait_timeout"; terminal: TerminalSnapshot | null }
+  | { kind: "cancelled"; terminal: TerminalSnapshot | null; reason: string }
   | { kind: "terminal_lost" };
 
 export interface WaitChildOptions {
-  core: CoreClient;
+  backend: Pick<TerminalBackend, "get">;
   terminal: string;
   machine: ChildStateMachine;
   pollIntervalMs: number;
@@ -34,7 +32,7 @@ export interface WaitChildOptions {
    * the loop is exactly the pre-push poll loop.
    */
   wake?: WakeSource;
-  onObservation?: (terminal: TerminalRecord, transition: Transition) => void;
+  onObservation?: (terminal: TerminalSnapshot, transition: Transition) => void;
 }
 
 const MIN_POLL_MS = 250;
@@ -44,7 +42,7 @@ export async function waitForChild(options: WaitChildOptions): Promise<WaitOutco
   const pollMs = Math.max(MIN_POLL_MS, options.pollIntervalMs);
   const wake = options.wake;
   const gate = new WakeGate();
-  let lastTerminal: TerminalRecord | null = null;
+  let lastTerminal: TerminalSnapshot | null = null;
   /** True when the current observation followed a wake rather than a poll timer. */
   let woke = false;
 
@@ -67,11 +65,11 @@ export async function waitForChild(options: WaitChildOptions): Promise<WaitOutco
         return { kind: "cancelled", terminal: lastTerminal, reason: "tool aborted" };
       }
 
-      let terminal: TerminalRecord | null = null;
+      let terminal: TerminalSnapshot | null = null;
       try {
-        terminal = await options.core.get(options.terminal);
+        terminal = await options.backend.get(options.terminal);
       } catch (error) {
-        const normalized = toHcSubagentError(error);
+        const normalized = toInteractiveSubagentError(error);
         if (normalized.code === "aborted") {
           options.machine.abort("tool aborted");
           return { kind: "cancelled", terminal: lastTerminal, reason: "tool aborted" };
@@ -140,18 +138,18 @@ function sleep(ms: number): Promise<void> {
  * `working`, then kill when `killOnAbort` is enabled.
  */
 export async function abortChild(
-  core: CoreClient,
+  backend: Pick<TerminalBackend, "get" | "interrupt" | "kill">,
   terminal: string,
   options: { kill: boolean; graceMs?: number; pollMs?: number },
 ): Promise<{ interrupted: boolean; killed: boolean; outcome: string | null }> {
   let interrupted = false;
   let outcome: string | null = null;
   try {
-    const result = await core.interrupt(terminal);
+    const result = await backend.interrupt(terminal);
     interrupted = true;
     outcome = result.outcome;
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     if (normalized.code !== "not_found" && normalized.code !== "finished") throw normalized;
   }
 
@@ -160,12 +158,12 @@ export async function abortChild(
   const deadline = Date.now() + graceMs;
   while (Date.now() < deadline) {
     try {
-      const current = await core.get(terminal);
+      const current = await backend.get(terminal);
       if (current.state === "finished" || current.status?.state !== "working") {
         return { interrupted, killed: false, outcome };
       }
     } catch (error) {
-      const normalized = toHcSubagentError(error);
+      const normalized = toInteractiveSubagentError(error);
       if (normalized.code === "not_found" || normalized.code === "finished") {
         return { interrupted, killed: false, outcome };
       }
@@ -175,29 +173,13 @@ export async function abortChild(
 
   if (!options.kill) return { interrupted, killed: false, outcome };
   try {
-    await core.kill(terminal);
+    await backend.kill(terminal);
     return { interrupted, killed: true, outcome };
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     if (normalized.code === "not_found" || normalized.code === "finished") {
       return { interrupted, killed: false, outcome };
     }
     throw normalized;
   }
-}
-
-export function terminalFromEvent(event: CoreEvent): TerminalRecord | null {
-  return event.terminal ?? null;
-}
-
-export function decodeEventSafely(payload: unknown): CoreEvent | null {
-  try {
-    return decodeCoreEvent(payload);
-  } catch {
-    return null;
-  }
-}
-
-export function isSupportedCore(version: string | null): boolean {
-  return version !== null && compareVersions(version, HC_MIN_VERSION) >= 0;
 }

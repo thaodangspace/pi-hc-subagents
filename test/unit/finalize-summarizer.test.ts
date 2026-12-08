@@ -55,7 +55,7 @@ const SUMMARY = [
 ].join("\n");
 
 const SUMMARIZED_NOTE =
-  /^note: the child's report was summarized for the caller from \d+ KiB\/\d+ lines; full text is in the session file \(hc_subagent_control result verbosity:"full"\)$/;
+  /^note: the child's report was summarized for the caller from \d+ KiB\/\d+ lines; full text is in the session file \(interactive_subagent_control result verbosity:"full"\)$/;
 const RAW_FALLBACK_NOTE =
   /^note: the child did not include a ## Handoff section; this is its raw final message, condensed to the caller budget$/;
 

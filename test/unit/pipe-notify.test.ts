@@ -5,7 +5,7 @@ import net from "node:net";
 import path from "node:path";
 import test from "node:test";
 
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import {
   MAX_PIPE_FRAME_BYTES,
   NOTIFICATION_VERSION,
@@ -20,7 +20,7 @@ import {
 } from "../../src/child/pipe-transport.ts";
 
 function uniqueName(): string {
-  return pipeNameFor("/tmp/pi-hc-tests", `notify-${randomBytes(6).toString("hex")}`);
+  return pipeNameFor("/tmp/pi-ia-tests", `notify-${randomBytes(6).toString("hex")}`);
 }
 
 async function scratchDir(): Promise<string> {
@@ -33,7 +33,7 @@ function frame(overrides: Partial<PipeNotification> = {}): PipeNotification {
     v: NOTIFICATION_VERSION,
     turn: 2,
     status: "completed",
-    sessionFile: "/tmp/pi-hc-tests/session.jsonl",
+    sessionFile: "/tmp/pi-ia-tests/session.jsonl",
     at: "2026-11-21T00:00:00.000Z",
     ...overrides,
   };
@@ -129,8 +129,8 @@ async function startRawServer(dir: string, name: string): Promise<RawServer> {
 
 function recorder() {
   const settled: PipeNotification[] = [];
-  const errors: HcSubagentError[] = [];
-  const degraded: HcSubagentError[] = [];
+  const errors: InteractiveSubagentError[] = [];
+  const degraded: InteractiveSubagentError[] = [];
   const retries: Array<{ attempt: number; delayMs: number }> = [];
   return {
     settled,
@@ -139,8 +139,8 @@ function recorder() {
     retries,
     options: {
       onSettled: (notification: PipeNotification) => settled.push(notification),
-      onTransportError: (error: HcSubagentError) => errors.push(error),
-      onDegraded: (error: HcSubagentError) => degraded.push(error),
+      onTransportError: (error: InteractiveSubagentError) => errors.push(error),
+      onDegraded: (error: InteractiveSubagentError) => degraded.push(error),
       onReconnect: (attempt: number, delayMs: number) => retries.push({ attempt, delayMs }),
     },
   };
@@ -452,7 +452,7 @@ test("an invalid pipe name throws a validation error before any I/O", () => {
         onSettled: () => {},
       }),
     (error: unknown) => {
-      assert.ok(error instanceof HcSubagentError);
+      assert.ok(error instanceof InteractiveSubagentError);
       assert.equal(error.code, "validation");
       return true;
     },

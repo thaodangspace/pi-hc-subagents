@@ -5,9 +5,9 @@
  * the result path. Task text is never rendered.
  */
 import { Box, Text } from "@earendil-works/pi-tui";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 
-import { ASYNC_MESSAGE_TYPE } from "../runtime/notifier.ts";
+import { ASYNC_MESSAGE_TYPE, LEGACY_ASYNC_MESSAGE_TYPE } from "../runtime/notifier.ts";
 
 interface HcMessageDetails {
   agent?: string;
@@ -109,24 +109,37 @@ export function renderSubagentToolResult(
   return box;
 }
 
-export function registerHcSubagentsRenderers(pi: ExtensionAPI): void {
-  pi.registerMessageRenderer(ASYNC_MESSAGE_TYPE, (message, options, theme) => {
-    const details = (message.details ?? {}) as HcMessageDetails;
-    const outcome = statusWord(details);
-    const title = details.summary
-      ? "[hc-subagents] more results are ready"
-      : `[hc-subagents] ${details.agent ?? "child"} ${details.state ?? ""}${
-          outcome && outcome !== details.state ? ` (${outcome})` : ""
-        }`.trim();
-    const body = bodyText(message.content);
-    const lines = [theme.fg(details.state === "blocked" ? "warning" : "accent", boundedTitle(title))];
-    lines.push(options.expanded ? body : preview(body));
-    if (details.terminal) lines.push(theme.fg("dim", `terminal: ${details.terminal}`));
-    if (options.expanded && details.resultFile) lines.push(theme.fg("dim", `result: ${details.resultFile}`));
-    if (options.expanded && details.sessionFile) lines.push(theme.fg("dim", `session: ${details.sessionFile}`));
+function notificationCard(
+  message: { content?: unknown; details?: unknown },
+  options: { expanded?: boolean; outputPad?: number },
+  theme: Theme,
+) {
+  const details = (message.details ?? {}) as HcMessageDetails;
+  const outcome = statusWord(details);
+  const title = details.summary
+    ? "[interactive-subagents] more results are ready"
+    : `[interactive-subagents] ${details.agent ?? "child"} ${details.state ?? ""}${
+        outcome && outcome !== details.state ? ` (${outcome})` : ""
+      }`.trim();
+  const body = bodyText(message.content);
+  const lines = [theme.fg(details.state === "blocked" ? "warning" : "accent", boundedTitle(title))];
+  lines.push(options.expanded ? body : preview(body));
+  if (details.terminal) lines.push(theme.fg("dim", `terminal: ${details.terminal}`));
+  if (options.expanded && details.resultFile) lines.push(theme.fg("dim", `result: ${details.resultFile}`));
+  if (options.expanded && details.sessionFile) lines.push(theme.fg("dim", `session: ${details.sessionFile}`));
 
-    const box = new Box(options.outputPad, 1, (text) => theme.bg("customMessageBg", text));
-    box.addChild(new Text(lines.join("\n"), 0, 0));
-    return box;
-  });
+  const box = new Box(options.outputPad, 1, (text) => theme.bg("customMessageBg", text));
+  box.addChild(new Text(lines.join("\n"), 0, 0));
+  return box;
+}
+
+export function registerInteractiveSubagentsRenderers(pi: ExtensionAPI): void {
+  const render = (
+    message: { content?: unknown; details?: unknown },
+    options: { expanded?: boolean; outputPad?: number },
+    theme: Theme,
+  ) => notificationCard(message, options, theme);
+  pi.registerMessageRenderer(ASYNC_MESSAGE_TYPE, render);
+  // A restored session can still carry pre-rebrand notification entries.
+  pi.registerMessageRenderer(LEGACY_ASYNC_MESSAGE_TYPE, render);
 }

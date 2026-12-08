@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { CoreClient } from "../../src/core/core-client.ts";
-import type { TerminalRecord } from "../../src/core/hc-types.ts";
+import type { TerminalSnapshot as TerminalRecord } from "../../src/backend/terminal-backend.ts";
 import { waitForChild } from "../../src/child/wait-child.ts";
 import type { SettleHint } from "../../src/runtime/settle-hints.ts";
 import { ChildStateMachine } from "../../src/runtime/state-machine.ts";
@@ -14,10 +13,9 @@ function terminal(overrides: Partial<TerminalRecord> = {}): TerminalRecord {
   return {
     address: "t-1",
     name: null,
-    cwd: "/tmp/pi-hc-tests",
-    argv: [],
+    cwd: "/tmp/pi-ia-tests",
     state: "live",
-    status: { state: "working", kind: null, message: "", title: "", app: "", progress: null },
+    status: { state: "working", kind: null, message: "" },
     turn: 1,
     exitCode: null,
     signal: null,
@@ -25,16 +23,7 @@ function terminal(overrides: Partial<TerminalRecord> = {}): TerminalRecord {
     labels: {},
     createdMs: 0,
     finishedMs: null,
-    statusMs: null,
-    reported: false,
-    reason: null,
-    keep: false,
-    rm: false,
-    foreground: null,
-    pid: null,
     notify: false,
-    identity: "t-1",
-    screen: "",
     ...overrides,
   };
 }
@@ -42,7 +31,7 @@ function terminal(overrides: Partial<TerminalRecord> = {}): TerminalRecord {
 function doneTerminal(turn = 2): TerminalRecord {
   return terminal({
     turn,
-    status: { state: "done", kind: null, message: "", title: "", app: "", progress: null },
+    status: { state: "done", kind: null, message: "" },
   });
 }
 
@@ -61,9 +50,9 @@ class FakeCore {
   }
 }
 
-function core(next: () => TerminalRecord): { fake: FakeCore; client: CoreClient } {
+function core(next: () => TerminalRecord) {
   const fake = new FakeCore(next);
-  return { fake, client: fake as unknown as CoreClient };
+  return { fake, client: fake };
 }
 
 /** Stand-in for `wakeSourceFor(hub, childId)`; no hub, no sockets. */
@@ -131,7 +120,7 @@ test("a hint settles a 5 s poll loop in well under the poll interval", async () 
   }, 20);
 
   const outcome = await waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: stateMachine,
     pollIntervalMs: 5000,
@@ -155,7 +144,7 @@ test("without a hint the poll cadence is unchanged: one get in 300 ms of a 5 s i
 
   setTimeout(() => assert.equal(fake.gets, 1), 300);
   const pending = waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(),
     pollIntervalMs: 5000,
@@ -186,7 +175,7 @@ test("a hint while the child still works is a counted false wake and the poll se
   }, 80);
 
   const outcome = await waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(),
     pollIntervalMs: 250,
@@ -207,7 +196,7 @@ test("a stale-turn hint (turn <= baselineTurn) issues no extra get", async () =>
 
   setTimeout(() => wake.emit({ turn: 2 }), 20);
   const pending = waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: stateMachine,
     pollIntervalMs: 5000,
@@ -235,7 +224,7 @@ test("a turn-0 hint is treated as unknown and still wakes the loop", async () =>
   }, 20);
 
   const outcome = await waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(1),
     pollIntervalMs: 5000,
@@ -253,7 +242,7 @@ test("two hints 5 ms apart produce exactly one extra get", async () => {
   const controller = new AbortController();
 
   const pending = waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(),
     pollIntervalMs: 5000,
@@ -283,7 +272,7 @@ test("an AbortSignal during a wake wait returns cancelled immediately", async ()
   const controller = new AbortController();
 
   const pending = waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(),
     pollIntervalMs: 5000,
@@ -310,7 +299,7 @@ test("no wake source: the loop is the unchanged poll loop with observedBy poll",
   }, 80);
 
   const outcome = await waitForChild({
-    core: client,
+    backend: client,
     terminal: "t-1",
     machine: machine(),
     pollIntervalMs: 250,
@@ -327,11 +316,11 @@ test("the wake subscription is released even when the wait throws", async () => 
     async get(): Promise<TerminalRecord> {
       throw new Error("boom");
     },
-  } as unknown as CoreClient;
+  };
 
   await assert.rejects(async () =>
     waitForChild({
-      core: client,
+      backend: client,
       terminal: "t-1",
       machine: machine(),
       pollIntervalMs: 5000,

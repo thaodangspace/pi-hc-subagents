@@ -18,6 +18,7 @@ import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { HerdrCoreBackend } from "../../src/backend/herdr-core.ts";
 import { CoreClient } from "../../src/core/core-client.ts";
 import type { TerminalRecord } from "../../src/core/hc-types.ts";
 
@@ -36,6 +37,7 @@ export interface IsolatedHc {
   socketPath: string;
   env: NodeJS.ProcessEnv;
   core: CoreClient;
+  backend: HerdrCoreBackend;
   parentTerminal: TerminalRecord | null;
   /** Run a command through the isolated hc CLI, returning parsed JSON when possible. */
   hc(args: string[], options?: { input?: string }): Promise<{ stdout: string; stderr: string; code: number }>;
@@ -147,7 +149,7 @@ function rootEnv(root: string, session: string | null, extra?: NodeJS.ProcessEnv
  */
 export async function pruneOrphanedHcRoots(options: OrphanPruneOptions = {}): Promise<OrphanPruneResult> {
   const result: OrphanPruneResult = { removed: [], failed: [] };
-  const tmpdir = options.tmpdir ?? process.env.PI_HC_SUBAGENTS_TEST_TMPDIR ?? "/tmp";
+  const tmpdir = options.tmpdir ?? process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR ?? "/tmp";
   const minAgeMs = options.minAgeMs ?? ORPHAN_MIN_AGE_MS;
   const now = options.now ?? Date.now();
   const activeRoots = options.activeRoots ?? [...activeCores].map((core) => core.root);
@@ -250,7 +252,7 @@ export async function startIsolatedHc(options: IsolatedHcOptions = {}): Promise<
   await pruneOrphansOnce();
 
   // Keep the runtime path short: Unix socket paths are limited to ~104 bytes.
-  const root = await mkdtemp(path.join(process.env.PI_HC_SUBAGENTS_TEST_TMPDIR ?? "/tmp", "hcit-"));
+  const root = await mkdtemp(path.join(process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR ?? "/tmp", "hcit-"));
   const session = `hct-${randomUUID().slice(0, 8)}`;
   const env: NodeJS.ProcessEnv = rootEnv(root, session, options.env);
   for (const dir of [env.XDG_STATE_HOME, env.XDG_CONFIG_HOME, env.XDG_RUNTIME_DIR]) {
@@ -301,12 +303,14 @@ export async function startIsolatedHc(options: IsolatedHcOptions = {}): Promise<
     env.HC_TERMINAL_SOCKET = socketPath;
   }
 
+  const client = new CoreClient({ socketPath, caller: parentTerminal?.address ?? null, env });
   return {
     root,
     session,
     socketPath,
     env,
-    core: new CoreClient({ socketPath, caller: parentTerminal?.address ?? null, env }),
+    core: client,
+    backend: new HerdrCoreBackend(client),
     parentTerminal,
     hc: (args, runOptions) => runCommandWithInput("hc", args, env, runOptions?.input),
     cleanup,

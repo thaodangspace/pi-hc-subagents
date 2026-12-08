@@ -48,13 +48,13 @@ async function useService(service: ServiceLike): Promise<void> {
 }
 
 export default function helperExtension(pi: ExtensionAPI): void {
-  const symbol = Symbol.for("pi-hc-subagents.service.v1");
+  const symbol = Symbol.for("pi-interactive-subagents.service.v1");
   const existing = (globalThis as Record<symbol, unknown>)[symbol] as ServiceLike | undefined;
   if (existing) {
     void useService(existing);
     return;
   }
-  pi.events.on("hc-subagents:ready", (payload) => {
+  pi.events.on("interactive-subagents:ready", (payload) => {
     const service = (payload as { service?: ServiceLike } | undefined)?.service;
     if (service) void useService(service);
   });

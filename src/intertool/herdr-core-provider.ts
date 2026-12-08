@@ -18,9 +18,9 @@ import type {
   SubagentProvider,
 } from "./adapters.ts";
 
-export const HC_LOCAL_PROVIDER_ID = "hc-local";
+import { HERDR_CORE_PROVIDER_ID, canonicalProviderId } from "./provider-id.ts";
 
-export class HcLocalProviderChild implements ProviderChild {
+export class HerdrCoreProviderChild implements ProviderChild {
   readonly #session: ToolSession;
   readonly childId: string;
   readonly runId: string;
@@ -60,13 +60,13 @@ export class HcLocalProviderChild implements ProviderChild {
   }
 
   async readOutput(lines = 60): Promise<string> {
-    const read = await this.#session.runtime.core.read(this.terminal, lines);
+    const read = await this.#session.runtime.backend.read(this.terminal, lines);
     return read.text;
   }
 }
 
-export class HcLocalProvider implements SubagentProvider {
-  readonly id = HC_LOCAL_PROVIDER_ID;
+export class HerdrCoreProvider implements SubagentProvider {
+  readonly id = HERDR_CORE_PROVIDER_ID;
   readonly description = "Interactive pi child in a local herdr-core terminal";
   readonly #session: ToolSession;
 
@@ -75,7 +75,8 @@ export class HcLocalProvider implements SubagentProvider {
   }
 
   canHandle(request: SpawnRequest): boolean {
-    return request.backend === undefined || request.backend === this.id;
+    // `hc-local` is the pre-rebrand id for this same provider.
+    return request.backend === undefined || canonicalProviderId(request.backend) === this.id;
   }
 
   async spawn(request: SpawnRequest, host: ProviderHost): Promise<ProviderChild> {
@@ -104,7 +105,7 @@ export class HcLocalProvider implements SubagentProvider {
         prepared: { agent, cwd, release },
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       });
-      return new HcLocalProviderChild(this.#session, started.record);
+      return new HerdrCoreProviderChild(this.#session, started.record);
     } catch (error) {
       release();
       throw error;

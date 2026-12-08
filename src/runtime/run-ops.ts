@@ -10,8 +10,8 @@ import { updateRunMetadataFile } from "../child/child-spawn.ts";
 import { locateSessionFile } from "../child/session-locate.ts";
 import { parseSessionWithRetry } from "../child/session-read.ts";
 import { abortChild, waitForChild } from "../child/wait-child.ts";
-import { HcSubagentError, describeHcError, toHcSubagentError } from "../core/error.ts";
-import type { TerminalRecord } from "../core/hc-types.ts";
+import { InteractiveSubagentError, describeCoreError, toInteractiveSubagentError } from "../core/error.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
 import type { ToolSession } from "../tools/session.ts";
 import {
   type FinalizeResult,
@@ -74,7 +74,7 @@ export async function findSessionFile(
   }).catch(() => null);
   if (file) {
     session.registry.update(record.childId, { sessionFile: file });
-    void session.runtime.core.label(record.terminal, { "pi-hc-session": file }).catch(() => {});
+    void session.runtime.backend.label(record.terminal, { "interactive-subagent-session": file }).catch(() => {});
   }
   return file;
 }
@@ -82,7 +82,7 @@ export async function findSessionFile(
 export async function collectResultForRecord(
   session: ToolSession,
   record: SubagentRecord,
-  terminal: TerminalRecord,
+  terminal: TerminalSnapshot,
   final: boolean,
   waitMs = 2000,
 ): Promise<FinalizeResult> {
@@ -190,7 +190,7 @@ export async function waitForRecord(
   if (isSettledRecord(record)) {
     const stored = await storedResult(session, record);
     if (stored) return stored;
-    const terminal = await session.runtime.core.tryGet(record.terminal);
+    const terminal = await session.runtime.backend.tryGet(record.terminal);
     if (!terminal) {
       return {
         ...toSubagentResult(record),
@@ -201,7 +201,7 @@ export async function waitForRecord(
     return toSubagentResult(record, await collectResultForRecord(session, record, terminal, true));
   }
 
-  const terminal = await session.runtime.core.tryGet(record.terminal);
+  const terminal = await session.runtime.backend.tryGet(record.terminal);
   if (!terminal) {
     return {
       ...toSubagentResult(record),
@@ -225,7 +225,7 @@ export async function waitForRecord(
   if (record.pipeName) session.settleHints?.start(record.childId, record.pipeName);
   const wake = wakeSourceFor(session.settleHints, record.childId);
   const outcome = await waitForChild({
-    core: session.runtime.core,
+    backend: session.runtime.backend,
     terminal: record.terminal,
     machine,
     pollIntervalMs: session.runtime.config.pollIntervalMs,
@@ -293,14 +293,14 @@ export async function cancelRecord(
   let killed = false;
   if (options.force === true) {
     try {
-      await session.runtime.core.kill(record.terminal);
+      await session.runtime.backend.kill(record.terminal);
       killed = true;
     } catch (error) {
-      const normalized = toHcSubagentError(error);
+      const normalized = toInteractiveSubagentError(error);
       if (normalized.code !== "not_found" && normalized.code !== "finished") throw normalized;
     }
   } else {
-    const abort = await abortChild(session.runtime.core, record.terminal, {
+    const abort = await abortChild(session.runtime.backend, record.terminal, {
       kill,
       pollMs: session.runtime.config.pollIntervalMs,
     }).catch(() => ({ interrupted: false, killed: false, outcome: null }));
@@ -309,10 +309,10 @@ export async function cancelRecord(
     // still terminates it when the configured policy says to kill.
     if (kill && !killed) {
       try {
-        await session.runtime.core.kill(record.terminal);
+        await session.runtime.backend.kill(record.terminal);
         killed = true;
       } catch (error) {
-        const normalized = toHcSubagentError(error);
+        const normalized = toInteractiveSubagentError(error);
         if (normalized.code !== "not_found" && normalized.code !== "finished") throw normalized;
       }
     }
@@ -348,27 +348,27 @@ export async function cancelRecord(
   });
   session.notifier?.markResultDelivered(updated);
   if (killed) {
-    await session.runtime.core.remove(record.terminal).catch(() => {});
+    await session.runtime.backend.remove(record.terminal).catch(() => {});
   }
   return { record: updated, killed };
 }
 
 export function resolveOwnedRecord(session: ToolSession, id: string): SubagentRecord {
   const resolved = resolveChildId(session.registry, id);
-  if (resolved.kind === "not_found") throw new HcSubagentError("not_found", resolved.message);
+  if (resolved.kind === "not_found") throw new InteractiveSubagentError("not_found", resolved.message);
   if (resolved.kind === "ambiguous") {
-    throw new HcSubagentError("not_found", resolved.message, { hint: "use a longer id" });
+    throw new InteractiveSubagentError("not_found", resolved.message, { hint: "use a longer id" });
   }
   if (resolved.record.parentSessionId !== session.runtime.parentSessionId) {
-    throw new HcSubagentError("not_found", `no subagent matches "${id}"`);
+    throw new InteractiveSubagentError("not_found", `no subagent matches "${id}"`);
   }
   return resolved.record;
 }
 
 export function describeResultError(error: unknown): string {
-  return describeHcError(error);
+  return describeCoreError(error);
 }
 
-export function normalizeResultError(error: unknown): HcSubagentError {
-  return toHcSubagentError(error);
+export function normalizeResultError(error: unknown): InteractiveSubagentError {
+  return toInteractiveSubagentError(error);
 }

@@ -9,10 +9,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ThinkingLevel } from "../agents/agents.ts";
-import { CoreClient, createCoreClient } from "../core/core-client.ts";
-import { type HcSubagentsConfig, type ConfigWarning } from "../config/schema.ts";
+import { prepareHerdrCore } from "../backend/herdr-core.ts";
+import type { PrerequisitesResult } from "../backend/herdr-prerequisites.ts";
+import type { TerminalBackend } from "../backend/terminal-backend.ts";
+import { type InteractiveSubagentsConfig, type ConfigWarning } from "../config/schema.ts";
 import { type LoadedConfig, loadConfig, resolveAgentDir } from "../config/config.ts";
-import { detectPrerequisites, type PrerequisitesResult } from "./prerequisites.ts";
 
 export type RuntimeMode = "ready" | "setup" | "child";
 
@@ -26,8 +27,9 @@ export interface ExtensionRuntime {
   available: boolean;
   mode: RuntimeMode;
   prerequisites: PrerequisitesResult;
-  core: CoreClient;
-  config: HcSubagentsConfig;
+  backend: TerminalBackend;
+  terminalEndpoint: string | null;
+  config: InteractiveSubagentsConfig;
   configWarnings: ConfigWarning[];
   loadedConfig: LoadedConfig;
   agentDirs: AgentDirectories;
@@ -51,7 +53,6 @@ export interface CreateRuntimeOptions {
   parentSessionId: string;
   env?: NodeJS.ProcessEnv;
   agentDir?: string;
-  core?: CoreClient;
   /** Current parent model and thinking level, used as child defaults. */
   parentModel?: string | null;
   parentThinking?: ThinkingLevel | null;
@@ -100,12 +101,10 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Exte
     env,
     agentDir,
   });
-  const core = options.core ?? createCoreClient(env, loaded.config.hc.socketPath);
-  const prerequisites = await detectPrerequisites({
+  const { backend, prerequisites } = await prepareHerdrCore({
     env,
-    core,
+    ...loaded.config.herdrCore,
     parentSessionId: options.parentSessionId,
-    parentTerminal: loaded.config.hc.parentTerminal,
   });
   const mode: RuntimeMode =
     prerequisites.reason === "child_mode" ? "child" : prerequisites.available ? "ready" : "setup";
@@ -114,7 +113,8 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Exte
     available: prerequisites.available,
     mode,
     prerequisites,
-    core,
+    backend,
+    terminalEndpoint: backend.socketPath,
     config: loaded.config,
     configWarnings: loaded.warnings,
     loadedConfig: loaded,
@@ -141,9 +141,9 @@ export function runtimeDiagnostics(runtime: ExtensionRuntime): string {
     `agents.user: ${runtime.agentDirs.user}`,
     `agents.project: ${runtime.agentDirs.project ?? "(none)"}`,
     `agents.package: ${runtime.agentDirs.package}`,
-    `hc: ${runtime.prerequisites.coreVersion ?? "unknown"}`,
-    `hc.socket: ${runtime.core.socketPath ?? "(none)"}`,
-    `hc.parent: ${runtime.parentTerminalId ?? "(none: parentless children)"}`,
+    `herdrCore.version: ${runtime.prerequisites.coreVersion ?? "unknown"}`,
+    `herdrCore.socket: ${runtime.terminalEndpoint ?? "(none)"}`,
+    `herdrCore.parent: ${runtime.parentTerminalId ?? "(none: parentless children)"}`,
     `mode: ${runtime.mode}`,
   ];
   return dirs.join("\n");

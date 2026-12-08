@@ -7,8 +7,8 @@
  * deliberately small and contain failures instead of crashing the parent.
  */
 import type { AgentDefinition, AgentScope, ThinkingLevel } from "../agents/agents.ts";
-import type { HcSubagentsConfig } from "../config/schema.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
+import type { InteractiveSubagentsConfig } from "../config/schema.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError } from "../core/error.ts";
 import type { SubagentResult } from "../runtime/run-ops.ts";
 import type { SubagentRecord } from "../runtime/types.ts";
 
@@ -28,8 +28,9 @@ export interface SpawnRequest {
   /** Explicit pre-approval for trusted project agents (no UI prompt). */
   allowTrustedProjectAgents?: boolean;
   /**
-   * Provider id. Omitted or `"hc-local"` selects the built-in provider; a
-   * custom provider can claim a different id without replacing the default.
+   * Provider id. Omitted, `"herdr-core"`, or the pre-rebrand `"hc-local"`
+   * selects the built-in provider; a custom provider can claim a different id
+   * without replacing the default.
    */
   backend?: string;
   signal?: AbortSignal;
@@ -45,7 +46,7 @@ export interface ProviderHost {
   /** Empty when the parent runs outside hc without an anchor terminal. */
   readonly parentTerminalId: string;
   readonly parentless?: boolean;
-  readonly config: Readonly<HcSubagentsConfig>;
+  readonly config: Readonly<InteractiveSubagentsConfig>;
   resolveAgent(name: string, scope?: AgentScope): Promise<AgentDefinition>;
   resolveCwd(cwd?: string): string;
   /** Reject an untrusted project agent (and apply the confirmation policy). */
@@ -99,7 +100,7 @@ export interface SubagentProvider {
 }
 
 export interface ResultAdapterInput {
-  /** Provider id, e.g. `hc-local` or a custom backend. */
+  /** Provider id, e.g. `herdr-core` or a custom backend. */
   provider: string;
   sessionFile?: string;
   terminal?: string;
@@ -120,7 +121,7 @@ export interface ResultAdapter {
 
 export interface AdapterFailure {
   adapter: string;
-  error: HcSubagentError;
+  error: InteractiveSubagentError;
 }
 
 export interface AdapterReadOutcome {
@@ -133,7 +134,7 @@ export interface AdapterReadOutcome {
 
 function assertAdapterId(id: unknown, kind: string): string {
   if (typeof id !== "string" || id.trim().length === 0 || id.length > 64) {
-    throw new HcSubagentError("validation", `${kind} id must be a non-empty string of at most 64 characters`);
+    throw new InteractiveSubagentError("validation", `${kind} id must be a non-empty string of at most 64 characters`);
   }
   return id;
 }
@@ -149,7 +150,7 @@ export class ProviderRegistry {
   register(provider: SubagentProvider): () => void {
     const id = assertAdapterId(provider?.id, "provider");
     if (this.#providers.some((existing) => existing.id === id)) {
-      throw new HcSubagentError("validation", `provider ${id} is already registered`);
+      throw new InteractiveSubagentError("validation", `provider ${id} is already registered`);
     }
     this.#providers.push(provider);
     return () => {
@@ -173,7 +174,7 @@ export class ProviderRegistry {
       try {
         handles = provider.canHandle(request) === true;
       } catch (error) {
-        failures.push({ adapter: provider.id, error: toHcSubagentError(error, "provider_failed") });
+        failures.push({ adapter: provider.id, error: toInteractiveSubagentError(error, "provider_failed") });
         continue;
       }
       if (handles) return { provider, failures };
@@ -198,7 +199,7 @@ export class ResultAdapterRegistry {
   register(adapter: ResultAdapter): () => void {
     const id = assertAdapterId(adapter?.id, "result adapter");
     if (this.#adapters.some((existing) => existing.id === id)) {
-      throw new HcSubagentError("validation", `result adapter ${id} is already registered`);
+      throw new InteractiveSubagentError("validation", `result adapter ${id} is already registered`);
     }
     this.#adapters.push(adapter);
     return () => {
@@ -218,7 +219,7 @@ export class ResultAdapterRegistry {
       try {
         handles = adapter.canHandle(input) === true;
       } catch (error) {
-        failures.push({ adapter: adapter.id, error: toHcSubagentError(error, "adapter_failed") });
+        failures.push({ adapter: adapter.id, error: toInteractiveSubagentError(error, "adapter_failed") });
         continue;
       }
       if (handles) return { adapter, failures };
@@ -236,7 +237,7 @@ export class ResultAdapterRegistry {
     } catch (error) {
       return {
         adapter: selected.adapter.id,
-        failure: { adapter: selected.adapter.id, error: toHcSubagentError(error, "adapter_failed") },
+        failure: { adapter: selected.adapter.id, error: toInteractiveSubagentError(error, "adapter_failed") },
       };
     }
   }

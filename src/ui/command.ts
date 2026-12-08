@@ -1,5 +1,5 @@
 /**
- * `/hc-subagents` command.
+ * `/interactive-subagents` command.
  *
  * Works in TUI, RPC, and print mode: interactive selection only when UI is
  * available, plain notifications otherwise. Actions never block on a child.
@@ -17,18 +17,17 @@ import type { SubagentRecord } from "../runtime/types.ts";
 import type { ExtensionRuntime } from "../runtime/runtime.ts";
 import { setupMessage } from "../runtime/setup-mode.ts";
 import type { ToolSession } from "../tools/session.ts";
-
-export const COMMAND_NAME = "hc-subagents";
+import { COMMAND_NAME } from "./command-name.ts";
 
 export interface CommandDeps {
   getSession: () => ToolSession | null;
   getRuntime: () => ExtensionRuntime | null;
-  /** The plan declared through `hc_plan`; absent means the block is disabled. */
+  /** The plan declared through `planing`; absent means the block is disabled. */
   getPlan: () => Plan | null;
 }
 
 const HELP_TEXT = [
-  "Usage: /hc-subagents [list|plan|attach <id>|result <id>|kill <id>|config]",
+  `Usage: /${COMMAND_NAME} [list|plan|attach <id>|result <id>|kill <id>|config]`,
   "",
   "list         current children (default)",
   "plan         the full declared plan with per-item status",
@@ -87,17 +86,17 @@ async function resolveForCommand(
   return selected ?? null;
 }
 
-export function registerHcSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps): void {
+export function registerInteractiveSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps): void {
   pi.registerCommand(COMMAND_NAME, {
-    description: "Inspect and manage hc subagents",
+    description: "Inspect and manage interactive pi subagents",
     async handler(args, ctx) {
       const runtime = deps.getRuntime();
       if (!runtime) {
-        ctx.ui.notify("hc-subagents has not initialized yet. Try again after this turn.", "warning");
+        ctx.ui.notify("interactive-subagents has not initialized yet. Try again after this turn.", "warning");
         return;
       }
       if (runtime.mode === "child") {
-        ctx.ui.notify("hc-subagents: delegated children cannot spawn subagents.", "info");
+        ctx.ui.notify("interactive-subagents: delegated children cannot spawn subagents.", "info");
         return;
       }
 
@@ -111,7 +110,7 @@ export function registerHcSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps):
           "agents.user": runtime.agentDirs.user,
           "agents.project": runtime.agentDirs.project ?? "(none)",
           "agents.package": runtime.agentDirs.package,
-          "hc.version": runtime.prerequisites.coreVersion ?? "unknown",
+          "herdrCore.version": runtime.prerequisites.coreVersion ?? "unknown",
           mode: runtime.mode,
           "defaultMode": runtime.config.defaultMode,
           "wakeOnSettle": String(runtime.config.wakeOnSettle),
@@ -139,7 +138,7 @@ export function registerHcSubagentsCommand(pi: ExtensionAPI, deps: CommandDeps):
         return;
       }
       if (!session) {
-        ctx.ui.notify("hc-subagents is still starting; try again in a moment.", "warning");
+        ctx.ui.notify("interactive-subagents is still starting; try again in a moment.", "warning");
         return;
       }
 

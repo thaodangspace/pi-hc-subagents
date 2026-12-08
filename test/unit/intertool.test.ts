@@ -83,7 +83,7 @@ test("events are ordered, versioned, and carry no task or result text", () => {
   assert.deepEqual(events.map((event) => event.seq), [1, 2, 3]);
   const json = JSON.stringify(events);
   assert.equal(json.includes("SECRET TASK"), false);
-  assert.equal(emitted[0]?.channel, "hc-subagents:child.spawned");
+  assert.equal(emitted[0]?.channel, "interactive-subagents:child.spawned");
   assert.equal((emitted[2]?.payload as SubagentEvent).seq, 3);
 });
 
@@ -154,7 +154,7 @@ test("capabilities advertise the M3 feature set", () => {
     "providers",
     "result-adapters",
   ]);
-  assert.equal(service.capabilities.backend, "hc-local");
+  assert.equal(service.capabilities.backend, "herdr-core");
   assert.equal(service.capabilities.coreVersion, "0.1.21");
 });
 
@@ -162,7 +162,7 @@ test("service send rejects a blocked child without touching the pipe", async () 
   const registry = new Registry();
   registry.create(record({ state: "blocked", coreStatus: "blocked" }));
   const session = fakeSession(registry);
-  (session.runtime as unknown as { core: unknown }).core = {
+  (session.runtime as unknown as { backend: unknown }).backend = {
     tryGet: async () => ({
       address: "t12",
       state: "live",
@@ -250,7 +250,7 @@ function settlementSubscription(): {
 } {
   let input: SettleHintTransportInput | undefined;
   const subscription = {
-    path: "/tmp/pi-hc-tests/fake.sock",
+    path: "/tmp/pi-ia-tests/fake.sock",
     state: "open" as NotificationSubscriptionState,
     reconnects: 0,
     lastError: null,
@@ -285,7 +285,7 @@ test("status events carry an additive bounded wake summary", () => {
   const transport = settlementSubscription();
   const hub = new SettleHintHub({ transport: transport.transport });
   session.settleHints = hub;
-  assert.equal(hub.start("child-1", "pi-hc-0123456789abcdef-child-1"), true);
+  assert.equal(hub.start("child-1", "pi-ia-0123456789abcdef-child-1"), true);
   transport.fire();
 
   const service = new IntertoolServiceV1({

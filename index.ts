@@ -1,5 +1,5 @@
 /**
- * pi-hc-subagents — delegate tasks to interactive pi subagents in herdr-core terminals.
+ * pi-interactive-subagents — delegate tasks to interactive pi subagents in herdr-core terminals.
  *
  * `index.ts` is wiring only. Business logic lives in `src/`.
  */
@@ -9,7 +9,7 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
-import { runsRootFor } from "./src/child/paths.ts";
+import { legacyRunsRootFor, runsRootFor } from "./src/child/paths.ts";
 import { Registry } from "./src/runtime/registry.ts";
 import { Scheduler } from "./src/runtime/scheduler.ts";
 import { type ExtensionRuntime, createRuntime, modelRef } from "./src/runtime/runtime.ts";
@@ -30,26 +30,26 @@ import {
   installService,
   removeService,
 } from "./src/intertool/service.ts";
-import { HcSubagentsWidget } from "./src/ui/widget.ts";
+import { InteractiveSubagentsWidget } from "./src/ui/widget.ts";
 import { registerAgentCatalogPrompt, refreshAgentCatalog } from "./src/runtime/agent-catalog.ts";
 import {
   createSummarizerGateway,
   type SummarizerGatewayWarning,
 } from "./src/runtime/summarizer-gateway.ts";
-import { registerHcSubagentsCommand } from "./src/ui/command.ts";
-import { registerHcSubagentsRenderers } from "./src/ui/renderers.ts";
+import { registerInteractiveSubagentsCommand } from "./src/ui/command.ts";
+import { registerInteractiveSubagentsRenderers } from "./src/ui/renderers.ts";
 import { PiSessionResultAdapter } from "./src/child/pi-result-adapter.ts";
 import { ProviderRegistry, ResultAdapterRegistry } from "./src/intertool/adapters.ts";
-import { HcLocalProvider } from "./src/intertool/hc-local-provider.ts";
+import { HerdrCoreProvider } from "./src/intertool/herdr-core-provider.ts";
 import { registerControlTool } from "./src/tools/control-tool.ts";
 import { registerPlanTool, type PlanToolHost } from "./src/tools/plan-tool.ts";
 import { registerSpawnTool } from "./src/tools/spawn-tool.ts";
 import type { ToolSession } from "./src/tools/session.ts";
 
-export default function hcSubagentsExtension(pi: ExtensionAPI): void {
+export default function interactiveSubagentsExtension(pi: ExtensionAPI): void {
   let runtime: ExtensionRuntime | null = null;
   let toolSession: ToolSession | null = null;
-  let widget: HcSubagentsWidget | null = null;
+  let widget: InteractiveSubagentsWidget | null = null;
   let plan: Plan | null = null;
   let toolsRegistered = false;
   let setupNotified = false;
@@ -58,10 +58,10 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
   // per turn.
   let summarizerWarned = false;
 
-  registerHcSubagentsRenderers(pi);
+  registerInteractiveSubagentsRenderers(pi);
   registerAgentCatalogPrompt(pi, () => toolSession);
 
-  registerHcSubagentsCommand(pi, {
+  registerInteractiveSubagentsCommand(pi, {
     getSession: () => toolSession,
     getRuntime: () => runtime,
     getPlan: () => plan,
@@ -77,7 +77,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
   /**
    * Push the current plan into the widget.
    *
-   * `ui.plan: off` hides the block only; `hc_plan` keeps recording state so the
+   * `ui.plan: off` hides the block only; `planing` keeps recording state so the
    * plan is intact when the setting is turned back on.
    */
   function renderPlan(): void {
@@ -164,7 +164,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     if (warning && !summarizerWarned) {
       summarizerWarned = true;
       try {
-        if (ctx.hasUI) ctx.ui.notify(`hc-subagents: ${warning.message}`, "warning");
+        if (ctx.hasUI) ctx.ui.notify(`interactive-subagents: ${warning.message}`, "warning");
       } catch {
         // A UI hiccup must not degrade the gateway that was just built.
       }
@@ -218,7 +218,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
         .slice(0, 3)
         .map((warning) => `${warning.source}.${warning.field}: ${warning.message}`)
         .join("; ");
-      ctx.ui.notify(`hc-subagents config warnings: ${summary}`, "warning");
+      ctx.ui.notify(`interactive-subagents config warnings: ${summary}`, "warning");
     }
 
     if (!runtime.available) {
@@ -248,20 +248,31 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
       ...(runtime.config.wakeOnSettle ? { settleHints: new SettleHintHub() } : {}),
       isIdle: () => (typeof ctx.isIdle === "function" ? ctx.isIdle() : true),
     };
-    session.providers = new ProviderRegistry([new HcLocalProvider(session)]);
+    session.providers = new ProviderRegistry([new HerdrCoreProvider(session)]);
     session.resultAdapters = new ResultAdapterRegistry(new PiSessionResultAdapter());
     await refreshSummarizer(session, ctx);
 
     const fromEntries = persistence.restore(runtime.parentSessionId);
     const runsRoot = runsRootFor({ agentDir: runtime.agentDir, env: runtime.env });
-    const fromDisk = await loadSummariesFromRunDirs({
-      runsRoot,
-      parentSessionId: runtime.parentSessionId,
-    }).catch(() => []);
+    // Pre-rebrand runs stay where they are: listing their root for resume is
+    // read-only, and nothing is moved or deleted.
+    const legacyRunsRoot = legacyRunsRootFor({ agentDir: runtime.agentDir, env: runtime.env });
+    const [fromDisk, fromLegacyDisk] = await Promise.all([
+      loadSummariesFromRunDirs({
+        runsRoot,
+        parentSessionId: runtime.parentSessionId,
+      }).catch(() => []),
+      legacyRunsRoot === runsRoot
+        ? Promise.resolve([])
+        : loadSummariesFromRunDirs({
+            runsRoot: legacyRunsRoot,
+            parentSessionId: runtime.parentSessionId,
+          }).catch(() => []),
+    ]);
     const reconciled = await reconcileRuns({
       registry: session.registry,
-      summaries: mergeSummaries(fromEntries, fromDisk),
-      core: runtime.core,
+      summaries: mergeSummaries(fromEntries, fromDisk, fromLegacyDisk),
+      backend: runtime.backend,
     }).catch(() => ({ restored: [], stale: [] }));
     // Stale runs never got a hub, so this is a best-effort no-op that keeps the
     // "every end-of-life path closes" rule uniform.
@@ -299,7 +310,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     }
 
     if (ctx.hasUI) {
-      widget = new HcSubagentsWidget(ctx.ui, {
+      widget = new InteractiveSubagentsWidget(ctx.ui, {
         width: () => process.stdout.columns ?? 100,
         statusMode: runtime.config.ui.status,
       });
@@ -325,7 +336,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
     // accumulate them, then expire old run directories.
     if (runtime.config.sweepFinishedTerminals) {
       await sweepFinishedTerminals({
-        core: runtime.core,
+        backend: runtime.backend,
         parentSessionId: runtime.parentSessionId,
         // Only an unfinished record still owns its terminal; a settled one is
         // restored from `result.json`/session JSONL, never from the screen.
@@ -340,7 +351,7 @@ export default function hcSubagentsExtension(pi: ExtensionAPI): void {
       runsRoot,
       retentionDays: runtime.config.retentionDays,
       isTerminalLive: async (terminal) => {
-        const record = await runtime?.core.tryGet(terminal).catch(() => null);
+        const record = await runtime?.backend.tryGet(terminal).catch(() => null);
         return record?.state === "live";
       },
     }).catch(() => null);

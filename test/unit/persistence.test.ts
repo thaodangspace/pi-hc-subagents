@@ -6,6 +6,7 @@ import test from "node:test";
 
 import type { RunMetadata } from "../../src/child/child-spawn.ts";
 import {
+  LEGACY_RUN_ENTRY_TYPE,
   RUN_ENTRY_TYPE,
   RunPersistence,
   mergeSummaries,
@@ -73,7 +74,7 @@ function record(overrides: Partial<SubagentRecord> = {}): SubagentRecord {
     createdAt: "2026-11-20T12:00:00.000Z",
     updatedAt: "2026-11-20T12:01:00.000Z",
     settledAt: "2026-11-20T12:01:00.000Z",
-    labels: { "pi-hc-run": "20261120T120000Z-abcdef" },
+    labels: { "interactive-subagents-run": "20261120T120000Z-abcdef" },
     background: true,
     origin: "tool",
     ...overrides,
@@ -105,6 +106,36 @@ test("summaries are scoped to one parent session and the latest write wins", () 
   assert.equal(summaries.length, 1);
   assert.equal(summaries[0]?.state, "failed");
   assert.equal(mergeSummaries(summaries, [other]).length, 2);
+});
+
+test("a pre-rebrand branch entry is still restored for resume", () => {
+  const summary = toPersistedSummary(record({ childId: "child-old" }));
+  const entries: PersistenceEntry[] = [{ type: "custom", customType: LEGACY_RUN_ENTRY_TYPE, data: summary }];
+  const restored = summariesForParent(entries, "parent-a");
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0]?.childId, "child-old");
+  // Writing always uses the canonical type.
+  const written: PersistenceEntry[] = [];
+  const persistence = new RunPersistence({
+    appendEntry(customType, data) {
+      written.push({ type: "custom", customType, data });
+    },
+    getEntries: () => entries,
+  });
+  persistence.append(record({ childId: "child-new" }));
+  assert.equal(written[0]?.customType, RUN_ENTRY_TYPE);
+});
+
+test("a persisted hc-local provider id normalizes to herdr-core", () => {
+  const summary = { ...toPersistedSummary(record()), provider: "hc-local" };
+  assert.equal(parsePersistedSummary(summary)?.provider, "herdr-core");
+  assert.equal(parsePersistedSummary({ ...summary, provider: "herdr-core" })?.provider, "herdr-core");
+  assert.equal(parsePersistedSummary({ ...summary, provider: "custom" })?.provider, "custom");
+});
+
+test("a legacy run.json provider id normalizes on load", () => {
+  const metadata = runMetadata({ provider: "hc-local" });
+  assert.equal(runMetadataToSummary(metadata).provider, "herdr-core");
 });
 
 test("malformed persistence entries are ignored", () => {
@@ -189,7 +220,7 @@ test("a resumed child that is no longer live becomes failed/exited", async () =>
   const { restored, stale } = await reconcileRuns({
     registry,
     summaries: [runMetadataToSummary(runMetadata({ state: "working" }))],
-    core: { tryGet: async () => null } as never,
+    backend: { tryGet: async () => null },
   });
   assert.equal(restored.length, 1);
   assert.equal(stale.length, 1);
@@ -203,7 +234,7 @@ test("a still-live recorded child is kept and looked up by address only", async 
   const { stale } = await reconcileRuns({
     registry,
     summaries: [runMetadataToSummary(runMetadata({ state: "working" }))],
-    core: {
+    backend: {
       tryGet: async (terminal: string) => {
         calls.push(terminal);
         return {
@@ -231,7 +262,7 @@ test("a still-live recorded child is kept and looked up by address only", async 
           identity: null,
         };
       },
-    } as never,
+    },
   });
   assert.deepEqual(calls, ["t12"]);
   assert.equal(stale.length, 0);
@@ -259,7 +290,7 @@ test("a published result wins over a stale summary", async () => {
     const summary = runMetadataToSummary(
       runMetadata({ state: "working", resultFile: path.join(runDir, "result.json") }),
     );
-    await reconcileRuns({ registry, summaries: [summary], core: { tryGet: async () => null } as never });
+    await reconcileRuns({ registry, summaries: [summary], backend: { tryGet: async () => null } });
     assert.equal(registry.all()[0]?.state, "completed");
     assert.equal(registry.all()[0]?.turns[0]?.outcome, "stop");
   } finally {

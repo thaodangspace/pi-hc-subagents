@@ -9,7 +9,7 @@ import { Scheduler } from "../../src/runtime/scheduler.ts";
 import { createRuntime } from "../../src/runtime/runtime.ts";
 import { MonitorManager } from "../../src/runtime/async-monitor.ts";
 import { Notifier } from "../../src/runtime/notifier.ts";
-import { HcSubagentsWidget } from "../../src/ui/widget.ts";
+import { InteractiveSubagentsWidget } from "../../src/ui/widget.ts";
 import { registerSpawnTool } from "../../src/tools/spawn-tool.ts";
 import type { ToolSession } from "../../src/tools/session.ts";
 import { hcAvailable, startIsolatedHc } from "./harness.ts";
@@ -37,7 +37,7 @@ async function createHarness(
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 30_000, ...config }),
     "utf8",
   );
@@ -47,8 +47,8 @@ async function createHarness(
     parentSessionId: "it-tool-parent",
     env: {
       ...isolated.env,
-      PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-      PI_HC_TEST_CHILD_MODE: mode,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: mode,
       ...envOverrides,
     },
     agentDir,
@@ -100,7 +100,7 @@ async function createHarness(
   };
 }
 
-test("hc_subagent returns bounded text, usage, details, and publishes result.json", { skip: !available }, async () => {
+test("interactive_subagent returns bounded text, usage, details, and publishes result.json", { skip: !available }, async () => {
   const harness = await createHarness("success");
   const updates: number[] = [];
   try {
@@ -125,7 +125,7 @@ test("hc_subagent returns bounded text, usage, details, and publishes result.jso
     assert.match(result.content[0]?.text ?? "", /Fake child result: task complete\./);
 
     const resultFile = details.resultFile;
-    assert.match(resultFile, /hc-subagents\/runs\/.+\/result\.json$/);
+    assert.match(resultFile, /interactive-subagents\/runs\/.+\/result\.json$/);
     const published = JSON.parse(await readFile(resultFile, "utf8"));
     assert.equal(published.state, "completed");
     assert.equal(published.outcome, "stop");
@@ -158,7 +158,7 @@ test("a foreground spawn drives the widget and the footer status while the child
   const harness = await createHarness("success");
   const statuses: Array<string | undefined> = [];
   const widgets: Array<string[] | undefined> = [];
-  const widget = new HcSubagentsWidget(
+  const widget = new InteractiveSubagentsWidget(
     {
       setStatus: (_key, text) => statuses.push(text),
       setWidget: (_key, content) => widgets.push(content),
@@ -227,7 +227,7 @@ test("blocked returns a non-error result with attach guidance and no result.json
     assert.match(result.content[0]?.text ?? "", /did not answer/);
     const resultFile = path.join(
       harness.session.runtime.agentDir,
-      "hc-subagents",
+      "interactive-subagents",
       "runs",
       result.details.runId,
       "result.json",
@@ -306,7 +306,7 @@ test("monitorAfterReturn publishes a timed-out child result later and notifies o
       pollIntervalMs: 250,
       notify: "async",
     },
-    { PI_HC_TEST_CHILD_SETTLE_MS: "2600" },
+    { PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_SETTLE_MS: "2600" },
   );
   try {
     const result = await harness.execute({ agent: "worker", task: "SLOW: keep working", timeoutMs: 1_000 });
@@ -319,7 +319,7 @@ test("monitorAfterReturn publishes a timed-out child result later and notifies o
 
     await waitFor(() => harness.notifications.length > 0, 10_000, "the async result notification");
     const notification = harness.notifications[0]?.message;
-    assert.equal(notification?.customType, "hc-subagent-result");
+    assert.equal(notification?.customType, "interactive-subagent-result");
     assert.match(notification?.content ?? "", /Fake slow result\./);
 
     const resultFile = result.details.resultFile as string;
@@ -346,7 +346,7 @@ test("a timed-out write child keeps its write slot until it settles", { skip: !a
       parallelWrites: false,
       maxConcurrency: 4,
     },
-    { PI_HC_TEST_CHILD_SETTLE_MS: "2800" },
+    { PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_SETTLE_MS: "2800" },
   );
   try {
     const first = await harness.execute({ agent: "worker", task: "SLOW: first write", timeoutMs: 1_000 });
@@ -359,18 +359,18 @@ test("a timed-out write child keeps its write slot until it settles", { skip: !a
     assert.equal(harness.session.scheduler.activeCount, 1);
     assert.equal(harness.session.scheduler.queuedCount, 1, "the second write is queued, not admitted");
 
+    // Keep this headless test alive while the queued write waits on an unref'd monitor.
+    await waitFor(
+      () => harness.session.registry.get(first.details.childId)?.state === "completed",
+      5_000,
+      "the first child result after its background monitor settles",
+    );
     const second = await secondPromise;
     const elapsed = Date.now() - started;
     assert.equal(second.isError, false);
     assert.equal(second.details.state, "completed");
     assert.ok(elapsed >= 1_000, `the second write waited for the first (${elapsed}ms)`);
     assert.equal(harness.notifications.length, 0, "monitorAfterReturn:false must not notify");
-
-    await waitFor(
-      () => harness.session.registry.get(first.details.childId)?.state === "completed",
-      3_000,
-      "the first child result after its background monitor settles",
-    );
     assert.equal(harness.session.scheduler.activeCount, 0);
   } finally {
     await harness.cleanup();

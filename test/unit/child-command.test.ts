@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import type { AgentDefinition } from "../../src/agents/agents.ts";
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import { CHILD_ENTRY, buildSpawnPlan, isCwdInside, MAX_SYSTEM_BYTES, MAX_TASK_BYTES } from "../../src/child/child-command.ts";
 import { buildSystemFile, buildTaskFile, DELEGATION_CONTRACT } from "../../src/child/child-prompt.ts";
 import { createRunPaths, sanitizeSessionName, sanitizeTerminalName } from "../../src/child/paths.ts";
@@ -68,17 +68,17 @@ test("disallowedTools and allowedCommands reach the child argv and env", async (
       parentTerminalId: "t3",
       parentSessionId: "parent-session",
       trust: { projectTrusted: true, parentCwd: cwd },
-      env: { PATH: "/bin", PI_HC_ALLOWED_COMMANDS: '["rm -rf /"]' },
+      env: { PATH: "/bin", PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS: '["rm -rf /"]' },
       piInvocation: ["/opt/pi/bin/pi"],
     });
 
     assert.equal(plan.argv[plan.argv.indexOf("--tools") + 1], "read,bash,grep");
-    const excluded = plan.argv[plan.argv.indexOf("--exclude-tools") + 1] ?? "";
-    assert.match(excluded, /edit/);
-    assert.match(excluded, /write/);
-    assert.match(excluded, /hc_subagent_control/);
-    assert.equal(plan.env.PI_HC_ALLOWED_COMMANDS, JSON.stringify(["git status", "npm test"]));
-    assert.equal(plan.env.PI_HC_SUBAGENT, "1");
+    const excluded = plan.argv[plan.argv.indexOf("--exclude-tools") + 1]?.split(",");
+    assert.deepEqual(excluded, [
+      "interactive_subagent", "interactive_subagent_control", "hc_subagent", "hc_subagent_control", "edit", "write",
+    ]);
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS, JSON.stringify(["git status", "npm test"]));
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT, "1");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -95,10 +95,10 @@ test("an inherited command allowlist is cleared when the agent has none", async 
       parentTerminalId: "t3",
       parentSessionId: "parent-session",
       trust: { projectTrusted: true, parentCwd: cwd },
-      env: { PATH: "/bin", PI_HC_ALLOWED_COMMANDS: '["rm -rf /"]' },
+      env: { PATH: "/bin", PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS: '["rm -rf /"]' },
       piInvocation: ["/opt/pi/bin/pi"],
     });
-    assert.equal(plan.env.PI_HC_ALLOWED_COMMANDS, "");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS, "");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -109,7 +109,7 @@ test("run paths are deterministic and bounded", () => {
   assert.equal(paths.runId, "20261120T034008Z-a1b2c3");
   assert.equal(paths.childId, CHILD_ID);
   assert.equal(paths.slug, "reviewer-9f0e");
-  assert.equal(paths.terminalName, "hc-reviewer-9f0e");
+  assert.equal(paths.terminalName, "ia-reviewer-9f0e");
   assert.equal(paths.runDir, "/tmp/hc-runs/20261120T034008Z-a1b2c3");
   assert.equal(paths.sessionDir, `${paths.runDir}/sessions`);
   assert.equal(paths.taskFile, `${paths.runDir}/task.md`);
@@ -124,10 +124,10 @@ test("run paths are deterministic and bounded", () => {
 
 test("terminal and session names are sanitized", () => {
   assert.equal(sanitizeTerminalName("Bad Name!"), "bad-name");
-  assert.equal(sanitizeTerminalName("---"), "hc-child");
+  assert.equal(sanitizeTerminalName("---"), "ia-child");
   assert.equal(sanitizeTerminalName("x".repeat(60)).length, 32);
   assert.ok(sanitizeSessionName("a\u0000b\nc").length <= 80);
-  assert.equal(sanitizeSessionName("\u0000"), "pi-hc-subagent");
+  assert.equal(sanitizeSessionName("\u0000"), "interactive-subagent");
 });
 
 test("argv order is exact and @task.md is last", async () => {
@@ -154,7 +154,7 @@ test("argv order is exact and @task.md is last", async () => {
       "--session-dir",
       `${paths.runDir}/sessions`,
       "--name",
-      "hc-reviewer-9f0e",
+      "ia-reviewer-9f0e",
       "--model",
       "anthropic/claude-sonnet-4-5",
       "--thinking",
@@ -162,7 +162,7 @@ test("argv order is exact and @task.md is last", async () => {
       "--tools",
       "read,grep",
       "--exclude-tools",
-      "hc_subagent,hc_subagent_control,extra_tool",
+      "interactive_subagent,interactive_subagent_control,hc_subagent,hc_subagent_control,extra_tool",
       "--skill",
       "skill-one",
       "-e",
@@ -179,62 +179,15 @@ test("argv order is exact and @task.md is last", async () => {
     assert.equal((plan as unknown as { line?: unknown }).line, undefined);
     assert.equal(plan.trustFlag, true);
     assert.equal(plan.parent, "t3");
-    assert.equal(plan.caller, "t3");
     assert.deepEqual(plan.labels, {
-      "pi-hc-subagents": "1",
-      "pi-hc-run": "20261120T034008Z-a1b2c3",
-      "pi-hc-child": CHILD_ID,
-      "pi-hc-parent": "parent-session",
-      "pi-hc-agent": "reviewer",
+      "interactive-subagents": "1",
+      "interactive-subagents-run": "20261120T034008Z-a1b2c3",
+      "interactive-subagents-child": CHILD_ID,
+      "interactive-subagents-parent": "parent-session",
+      "interactive-subagents-agent": "reviewer",
     });
     assert.match(plan.taskContent, /# Delegated task[\s\S]*Review src\/index\.ts[\s\S]*Parent session: parent-session/);
     assert.match(plan.systemContent, /You are a reviewer\.[\s\S]*## Delegation contract/);
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
-});
-
-test("Herdr adoption labels are opt-in, and default to one tab per run", async () => {
-  const cwd = await scratchCwd("hc plan herdr");
-  try {
-    const paths = pathsFor();
-    const base = {
-      agent: reviewerAgent(),
-      task: "Review src/index.ts",
-      cwd,
-      paths,
-      parentTerminalId: "t3",
-      parentSessionId: "parent-session",
-      trust: { projectTrusted: true, parentCwd: cwd },
-      piInvocation: ["/opt/pi/bin/pi"],
-    };
-
-    // Default: no Herdr labels at all — a child already shows under its parent.
-    const off = buildSpawnPlan({ ...base, env: { PATH: "/bin" } });
-    assert.equal(off.labels["herdr.space"], undefined);
-    assert.equal(off.labels["herdr.tab"], undefined);
-
-    const on = buildSpawnPlan({ ...base, env: { PATH: "/bin", PI_HC_HERDR: "1" } });
-    assert.equal(on.labels["herdr.space"], "pi-hc");
-    assert.equal(on.labels["herdr.tab"], paths.runId);
-    // The labels the extension itself filters on are unchanged.
-    assert.equal(on.labels["pi-hc-run"], paths.runId);
-
-    // A space turns them on too; the tab can be pinned.
-    const pinned = buildSpawnPlan({
-      ...base,
-      env: { PATH: "/bin", PI_HC_HERDR_SPACE: "agents", PI_HC_HERDR_TAB: "nightly" },
-    });
-    assert.equal(pinned.labels["herdr.space"], "agents");
-    assert.equal(pinned.labels["herdr.tab"], "nightly");
-
-    // An explicit off wins over a space.
-    const disabled = buildSpawnPlan({
-      ...base,
-      env: { PATH: "/bin", PI_HC_HERDR: "0", PI_HC_HERDR_SPACE: "agents" },
-    });
-    assert.equal(disabled.labels["herdr.space"], undefined);
-    assert.equal(disabled.labels["herdr.tab"], undefined);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -277,9 +230,7 @@ test("a parentless plan omits parent and caller and sets no_parent", async () =>
       piInvocation: ["pi"],
     });
     assert.equal(plan.parent, null);
-    assert.equal(plan.caller, null);
-    assert.equal(plan.noParent, true);
-    assert.equal(plan.labels["pi-hc-parent"], "p");
+    assert.equal(plan.labels["interactive-subagents-parent"], "p");
 
     const blank = buildSpawnPlan({
       agent: reviewerAgent(),
@@ -293,7 +244,6 @@ test("a parentless plan omits parent and caller and sets no_parent", async () =>
       piInvocation: ["pi"],
     });
     assert.equal(blank.parent, null);
-    assert.equal(blank.noParent, true);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -314,16 +264,16 @@ test("child extension context uses the selected agent and run, not inherited mar
       trust: { projectTrusted: false, parentCwd: cwd },
       env: {
         PATH: "/bin",
-        PI_HC_AGENT: "stale-agent",
-        PI_HC_AGENT_FILE: "/stale-agent.md",
-        PI_HC_RUN_DIR: "/tmp/stale-run",
+        PI_INTERACTIVE_SUBAGENT_AGENT: "stale-agent",
+        PI_INTERACTIVE_SUBAGENT_AGENT_FILE: "/stale-agent.md",
+        PI_INTERACTIVE_SUBAGENT_RUN_DIR: "/tmp/stale-run",
       },
       piInvocation: ["pi"],
     });
 
-    assert.equal(plan.env.PI_HC_AGENT, "browser");
-    assert.equal(plan.env.PI_HC_AGENT_FILE, path.resolve(filePath));
-    assert.equal(plan.env.PI_HC_RUN_DIR, paths.runDir);
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_AGENT, "browser");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_AGENT_FILE, path.resolve(filePath));
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_RUN_DIR, paths.runDir);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -355,8 +305,9 @@ test("child environment filters hc and stale session metadata but keeps credenti
         PI_MODEL: "gpt",
         PI_REASONING_LEVEL: "high",
         PI_HC_PIPE: "/tmp/stale.sock",
-        PI_HC_SUBAGENTS_SOCKET: "/tmp/parent-core.sock",
-        PI_HC_SUBAGENTS_PARENT_TERMINAL: "t-parent",
+        PI_INTERACTIVE_SUBAGENT_PIPE: "/tmp/stale-canonical.sock",
+        PI_INTERACTIVE_SUBAGENTS_SOCKET: "/tmp/parent-core.sock",
+        PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL: "t-parent",
         KEEP: "yes",
       },
       piInvocation: ["pi"],
@@ -376,18 +327,22 @@ test("child environment filters hc and stale session metadata but keeps credenti
       "PI_PROVIDER",
       "PI_MODEL",
       "PI_REASONING_LEVEL",
-      "PI_HC_SUBAGENTS_SOCKET",
-      "PI_HC_SUBAGENTS_PARENT_TERMINAL",
+      "PI_INTERACTIVE_SUBAGENTS_SOCKET",
+      "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL",
+      "PI_HC_PIPE",
     ]) {
       const value = plan.env[removed];
       assert.ok(value === undefined || value === "", `${removed} should be cleared`);
     }
-    assert.match(plan.pipeName, /^pi-hc-[a-f0-9]{16}-/);
-    assert.equal(plan.env.PI_HC_PIPE, plan.pipeName);
-    assert.equal(plan.env.PI_HC_SUBAGENT, "1");
-    assert.equal(plan.env.PI_HC_RUN_ID, "20261120T034008Z-a1b2c3");
-    assert.equal(plan.env.PI_HC_CHILD_ID, CHILD_ID);
-    assert.equal(plan.env.PI_HC_PARENT_SESSION, "parent-session");
+    assert.match(plan.pipeName, /^pi-ia-[a-f0-9]{16}-/);
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_PIPE, plan.pipeName);
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT, "1");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_RUN_ID, "20261120T034008Z-a1b2c3");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_CHILD_ID, CHILD_ID);
+    // A newly launched child carries canonical markers only.
+    assert.equal(plan.env.PI_HC_SUBAGENT, "");
+    assert.equal(plan.env.PI_HC_PIPE, "");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_PARENT_SESSION, "parent-session");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -438,7 +393,7 @@ test("validation rejects write tools on read-only agents", async () => {
           env: { PATH: "/bin" },
           piInvocation: ["pi"],
         }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -460,15 +415,15 @@ test("validation rejects missing cwd, empty tasks, oversized tasks, and bad sess
     };
     assert.throws(
       () => buildSpawnPlan({ ...base, cwd: path.join(cwd, "missing"), task: "x" }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
     assert.throws(
       () => buildSpawnPlan({ ...base, task: "   " }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
     assert.throws(
       () => buildSpawnPlan({ ...base, task: "x".repeat(MAX_TASK_BYTES + 1) }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
     assert.throws(
       () =>
@@ -477,7 +432,7 @@ test("validation rejects missing cwd, empty tasks, oversized tasks, and bad sess
           task: "x",
           paths: { ...pathsFor(), childId: "-bad-" },
         }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -500,7 +455,7 @@ test("project agents with extensions require trust", async () => {
           env: { PATH: "/bin" },
           piInvocation: ["pi"],
         }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "project_agent_not_trusted",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "project_agent_not_trusted",
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -661,7 +616,7 @@ test("a model id with control characters is rejected before any spawn", async ()
           piInvocation: ["/opt/pi/bin/pi"],
           defaultModel: "bad\nmodel",
         }),
-      (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+      (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });

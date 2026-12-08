@@ -5,6 +5,7 @@
  * model-facing cap; details carry paths, state, usage, and bounded text.
  */
 import { stripControlCharacters } from "../core/jsonl.ts";
+import { CONTROL_TOOL_NAME } from "../tools/names.ts";
 import type { SummarizerUsage } from "./summarizer.ts";
 import type { SubagentState, TurnOutcome, Usage } from "./types.ts";
 
@@ -553,7 +554,7 @@ function sourceSize(text: string): string {
 function resultContentNote(input: ResultContentInput, facing: ModelFacingResult): string | null {
   if (!facing.condensed) return null;
   if (input.summarized) {
-    return `note: the child's report was summarized for the caller from ${sourceSize(input.text)}; full text is in the session file (hc_subagent_control result verbosity:"full")`;
+    return `note: the child's report was summarized for the caller from ${sourceSize(input.text)}; full text is in the session file (${CONTROL_TOOL_NAME} result verbosity:"full")`;
   }
   if (!facing.handoff) {
     return "note: the child did not include a ## Handoff section; this is its raw final message, condensed to the caller budget";
@@ -562,7 +563,7 @@ function resultContentNote(input: ResultContentInput, facing: ModelFacingResult)
   if ((input.verbosity ?? "summary") === "full") {
     return `note: the child's report was truncated at the full budget (${size}); the session file has the complete text`;
   }
-  return `note: the child's report was condensed from ${size}; full text is in the session file (hc_subagent_control result verbosity:"full")`;
+  return `note: the child's report was condensed from ${size}; full text is in the session file (${CONTROL_TOOL_NAME} result verbosity:"full")`;
 }
 
 export function formatResultContent(input: ResultContentInput): string {
@@ -650,9 +651,9 @@ export function formatPendingContent(input: PendingContentInput): string {
   if (input.monitoring) {
     lines.push("The child is still being monitored; its result will be delivered as a custom message.");
   } else if (input.tracked) {
-    lines.push("The child is still tracked in the background; use hc_subagent_control wait or result to collect its result later.");
+    lines.push(`The child is still tracked in the background; use ${CONTROL_TOOL_NAME} wait or result to collect its result later.`);
   } else {
-    lines.push("This wait did not leave a monitor running; use hc_subagent_control wait or result to collect it later.");
+    lines.push(`This wait did not leave a monitor running; use ${CONTROL_TOOL_NAME} wait or result to collect it later.`);
   }
   lines.push(`Attach: hc attach ${input.terminal}`);
   return lines.join("\n");
@@ -720,7 +721,7 @@ export interface AsyncResultContentInput extends ResultContentInput {
 }
 
 export const POINTER_INSTRUCTION =
-  "paths are pointers — do not read the child transcript with shell tools; use hc_subagent_control result for content";
+  `paths are pointers — do not read the child transcript with shell tools; use ${CONTROL_TOOL_NAME} result for content`;
 
 export const RESUMABLE_NOTE = "this child may settle again and notify again; a repeated notification is not a new task";
 
@@ -729,7 +730,7 @@ export const RESUMABLE_NOTE = "this child may settle again and notify again; a r
  *
  * Bounded to 8 KiB: status/summary/usage, pointer-only paths, a 4 KiB
  * handoff-first preview, and an optional resume note. The full result stays on
- * disk and is retrievable with `hc_subagent_control result`.
+ * disk and is retrievable with `interactive_subagent_control result`.
  */
 export function formatAsyncResultContent(input: AsyncResultContentInput): string {
   const preview = modelFacingResult(input.text, { maxBytes: ASYNC_PREVIEW_MAX_BYTES, maxLines: 80 });
@@ -767,7 +768,7 @@ export function formatAsyncResultContent(input: AsyncResultContentInput): string
   if (!truncated) {
     return truncateForModel(body, { maxBytes: ASYNC_CONTENT_MAX_BYTES, maxLines: 200 }).text;
   }
-  const footer = `Full result: hc_subagent_control({ action: "result", id: "${input.childId}" })`;
+  const footer = `Full result: ${CONTROL_TOOL_NAME}({ action: "result", id: "${input.childId}" })`;
   const footerBudget = Buffer.byteLength(footer, "utf8") + 1;
   const boundedBody = truncateForModel(body, {
     maxBytes: Math.max(0, ASYNC_CONTENT_MAX_BYTES - footerBudget),

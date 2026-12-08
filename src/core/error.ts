@@ -4,7 +4,7 @@
  * Callers branch on `code`, never on message text. Codes mirror `hc`
  * `error.data.kind` values plus extension-local codes.
  */
-export type HcSubagentErrorCode =
+export type InteractiveSubagentErrorCode =
   | "not_found"
   | "blocked"
   | "status_mismatch"
@@ -26,22 +26,22 @@ export type HcSubagentErrorCode =
   | "project_agent_not_trusted"
   | "unknown";
 
-export interface HcSubagentErrorOptions {
+export interface InteractiveSubagentErrorOptions {
   hint?: string;
   rpcCode?: number;
   data?: unknown;
   cause?: unknown;
 }
 
-export class HcSubagentError extends Error {
-  readonly code: HcSubagentErrorCode;
+export class InteractiveSubagentError extends Error {
+  readonly code: InteractiveSubagentErrorCode;
   readonly hint: string | undefined;
   readonly rpcCode: number | undefined;
   readonly data: unknown;
 
-  constructor(code: HcSubagentErrorCode, message: string, options: HcSubagentErrorOptions = {}) {
+  constructor(code: InteractiveSubagentErrorCode, message: string, options: InteractiveSubagentErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
-    this.name = code === "aborted" ? "AbortError" : "HcSubagentError";
+    this.name = code === "aborted" ? "AbortError" : "InteractiveSubagentError";
     this.code = code;
     this.hint = options.hint;
     this.rpcCode = options.rpcCode;
@@ -71,7 +71,7 @@ export class HcSubagentError extends Error {
   }
 }
 
-const KNOWN_KINDS = new Set<HcSubagentErrorCode>([
+const KNOWN_KINDS = new Set<InteractiveSubagentErrorCode>([
   "not_found",
   "blocked",
   "status_mismatch",
@@ -91,49 +91,49 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Map a JSON-RPC error object (`{code,message,data}`) to an HcSubagentError. */
-export function rpcErrorToHcSubagentError(error: unknown): HcSubagentError {
+/** Map a JSON-RPC error object (`{code,message,data}`) to an InteractiveSubagentError. */
+export function rpcErrorToInteractiveSubagentError(error: unknown): InteractiveSubagentError {
   const record = asRecord(error);
   if (!record) {
-    return new HcSubagentError("protocol", "hc returned a malformed error object", { data: error });
+    return new InteractiveSubagentError("protocol", "hc returned a malformed error object", { data: error });
   }
   const data = asRecord(record.data);
   const kind = typeof data?.kind === "string" ? data.kind : undefined;
   const hint = typeof data?.hint === "string" ? data.hint : undefined;
   const rpcCode = typeof record.code === "number" ? record.code : undefined;
   const message = typeof record.message === "string" ? record.message : "hc request failed";
-  const code: HcSubagentErrorCode =
-    kind && KNOWN_KINDS.has(kind as HcSubagentErrorCode) ? (kind as HcSubagentErrorCode) : "unknown";
-  return new HcSubagentError(code, message, {
+  const code: InteractiveSubagentErrorCode =
+    kind && KNOWN_KINDS.has(kind as InteractiveSubagentErrorCode) ? (kind as InteractiveSubagentErrorCode) : "unknown";
+  return new InteractiveSubagentError(code, message, {
     ...(hint === undefined ? {} : { hint }),
     ...(rpcCode === undefined ? {} : { rpcCode }),
     data: record.data,
   });
 }
 
-export function isHcSubagentError(error: unknown): error is HcSubagentError {
-  return error instanceof HcSubagentError;
+export function isInteractiveSubagentError(error: unknown): error is InteractiveSubagentError {
+  return error instanceof InteractiveSubagentError;
 }
 
 export function isAbortError(error: unknown): boolean {
-  if (error instanceof HcSubagentError) return error.code === "aborted";
+  if (error instanceof InteractiveSubagentError) return error.code === "aborted";
   return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 }
 
-/** Normalize any thrown value, preserving HcSubagentError codes. */
-export function toHcSubagentError(error: unknown, fallbackCode: HcSubagentErrorCode = "unknown"): HcSubagentError {
-  if (error instanceof HcSubagentError) return error;
+/** Normalize any thrown value, preserving InteractiveSubagentError codes. */
+export function toInteractiveSubagentError(error: unknown, fallbackCode: InteractiveSubagentErrorCode = "unknown"): InteractiveSubagentError {
+  if (error instanceof InteractiveSubagentError) return error;
   if (isAbortError(error)) {
-    return new HcSubagentError("aborted", "operation aborted", { cause: error });
+    return new InteractiveSubagentError("aborted", "operation aborted", { cause: error });
   }
   if (error instanceof Error) {
     const nodeCode = (error as NodeJS.ErrnoException).code;
     if (nodeCode === "ECONNREFUSED" || nodeCode === "ENOENT" || nodeCode === "ECONNRESET" || nodeCode === "EPIPE") {
-      return new HcSubagentError("unavailable", error.message, { cause: error });
+      return new InteractiveSubagentError("unavailable", error.message, { cause: error });
     }
-    return new HcSubagentError(fallbackCode, error.message, { cause: error });
+    return new InteractiveSubagentError(fallbackCode, error.message, { cause: error });
   }
-  return new HcSubagentError(fallbackCode, String(error), { cause: error });
+  return new InteractiveSubagentError(fallbackCode, String(error), { cause: error });
 }
 
 export function errorMessage(error: unknown): string {
@@ -141,8 +141,8 @@ export function errorMessage(error: unknown): string {
 }
 
 /** One-line diagnostic with code and hint, for tool details and logs. */
-export function describeHcError(error: unknown): string {
-  const normalized = toHcSubagentError(error);
+export function describeCoreError(error: unknown): string {
+  const normalized = toInteractiveSubagentError(error);
   const hint = normalized.hint ? ` (${normalized.hint})` : "";
   return `${normalized.code}: ${normalized.message}${hint}`;
 }
