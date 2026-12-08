@@ -52,8 +52,8 @@ test("child environment keeps provider credentials but strips parent identity ma
         HC_TERMINAL_SOCKET: "/tmp/core.sock",
         PI_SESSION_ID: "stale-session",
         PI_SESSION_FILE: "/tmp/stale.jsonl",
-        PI_HC_SUBAGENTS_SOCKET: "/tmp/parent-core.sock",
-        PI_HC_SUBAGENTS_PARENT_TERMINAL: "t-parent",
+        PI_INTERACTIVE_SUBAGENTS_SOCKET: "/tmp/parent-core.sock",
+        PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL: "t-parent",
       },
       piInvocation: ["/opt/pi/bin/pi"],
     });
@@ -65,10 +65,10 @@ test("child environment keeps provider credentials but strips parent identity ma
     assert.equal(plan.env.HC_TERMINAL_SOCKET, undefined);
     assert.equal(plan.env.PI_SESSION_ID, "");
     assert.equal(plan.env.PI_SESSION_FILE, "");
-    assert.equal(plan.env.PI_HC_SUBAGENTS_SOCKET, "");
-    assert.equal(plan.env.PI_HC_SUBAGENTS_PARENT_TERMINAL, "");
-    assert.equal(plan.env.PI_HC_SUBAGENT, "1");
-    assert.equal(plan.env.PI_HC_PARENT_SESSION, "parent-session");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENTS_SOCKET, "");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL, "");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT, "1");
+    assert.equal(plan.env.PI_INTERACTIVE_SUBAGENT_PARENT_SESSION, "parent-session");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -95,13 +95,13 @@ test("run metadata contains no environment, task text, or provider secret and is
       env: { PATH: "/bin", ANTHROPIC_API_KEY: API_SECRET },
       piInvocation: ["/opt/pi/bin/pi"],
     });
-    const metadata = createRunMetadata(plan, { origin: "test", provider: "hc-local" });
+    const metadata = createRunMetadata(plan, { origin: "test", provider: "herdr-core" });
     const serialized = JSON.stringify(metadata);
     assert.equal(serialized.includes(TASK_SECRET), false, "task text never lands in run.json");
     assert.equal(serialized.includes(RESULT_SECRET), false, "result text never lands in run.json");
     assert.equal(serialized.includes(API_SECRET), false, "provider secrets never land in run.json");
     assert.equal(serialized.includes("ANTHROPIC_API_KEY"), false);
-    assert.equal(metadata.provider, "hc-local");
+    assert.equal(metadata.provider, "herdr-core");
 
     await writeRunMetadata(paths, metadata);
     assert.equal((await stat(paths.runFile)).mode & 0o777, 0o600);

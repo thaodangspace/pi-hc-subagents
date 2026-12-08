@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CoreClient, HC_METHODS, createCoreClient } from "../../src/core/core-client.ts";
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import {
   compareVersions,
   decodeCoreEvent,
@@ -24,7 +24,7 @@ function terminalFixture(overrides: Record<string, unknown> = {}): Record<string
     exit_code: null,
     signal: null,
     parent: "t3",
-    labels: { "pi-hc-agent": "reviewer", "pi-hc-run": "r1" },
+    labels: { "interactive-subagents-agent": "reviewer", "interactive-subagents-run": "r1" },
     created_ms: 1000,
     finished_ms: null,
     status_ms: 2000,
@@ -91,7 +91,7 @@ test("terminal.get sends caller and decodes the full record", async () => {
       assert.equal(terminal.status?.message, "review thing");
       assert.equal(terminal.status?.progress, 42);
       assert.equal(terminal.foreground?.cwd, "/repo/src");
-      assert.equal(terminal.labels["pi-hc-agent"], "reviewer");
+      assert.equal(terminal.labels["interactive-subagents-agent"], "reviewer");
       assert.deepEqual(server.requests[0]?.params, { terminal: "t12", caller: "t3" });
     },
   );
@@ -110,7 +110,7 @@ test("error.data.kind and hint map to stable error codes", async () => {
       await assert.rejects(
         () => client.get("t99"),
         (error: unknown) => {
-          assert.ok(error instanceof HcSubagentError);
+          assert.ok(error instanceof InteractiveSubagentError);
           assert.equal(error.code, "not_found");
           assert.equal(error.hint, "run hc ls");
           assert.equal(error.rpcCode, -32000);
@@ -139,7 +139,7 @@ test("request times out with a timeout code", async () => {
     async (_server, client) => {
       await assert.rejects(
         () => client.request("server.status", {}, { timeoutMs: 20 }),
-        (error: unknown) => error instanceof HcSubagentError && error.code === "timeout",
+        (error: unknown) => error instanceof InteractiveSubagentError && error.code === "timeout",
       );
     },
   );
@@ -153,7 +153,7 @@ test("abort destroys the request and rejects with AbortError", async () => {
       setTimeout(() => controller.abort(), 20);
       await assert.rejects(
         () => client.request("server.status", {}, { signal: controller.signal, timeoutMs: 2000 }),
-        (error: unknown) => error instanceof HcSubagentError && error.code === "aborted" && error.name === "AbortError",
+        (error: unknown) => error instanceof InteractiveSubagentError && error.code === "aborted" && error.name === "AbortError",
       );
     },
   );
@@ -165,7 +165,7 @@ test("connection closed before response maps to unavailable", async () => {
     async (_server, client) => {
       await assert.rejects(
         () => client.request("server.status", {}, { timeoutMs: 500 }),
-        (error: unknown) => error instanceof HcSubagentError && error.code === "unavailable",
+        (error: unknown) => error instanceof InteractiveSubagentError && error.code === "unavailable",
       );
     },
   );
@@ -178,7 +178,7 @@ test("malformed JSON and missing result are protocol failures", async () => {
     async (_server, client) => {
       await assert.rejects(
         () => client.request("server.status", {}, { timeoutMs: 500 }),
-        (error: unknown) => error instanceof HcSubagentError && error.code === "unavailable",
+        (error: unknown) => error instanceof InteractiveSubagentError && error.code === "unavailable",
       );
       raw = `${JSON.stringify({ jsonrpc: "2.0", id: 1, nothing: true })}\n`;
       await assert.rejects(() => client.request("server.status", {}, { timeoutMs: 500 }));
@@ -259,10 +259,10 @@ test("list and read decode typed results", async () => {
 });
 
 test("decoders reject malformed terminal records with protocol errors", () => {
-  assert.throws(() => decodeTerminal({}), (error: unknown) => error instanceof HcSubagentError && error.code === "protocol");
+  assert.throws(() => decodeTerminal({}), (error: unknown) => error instanceof InteractiveSubagentError && error.code === "protocol");
   assert.throws(
     () => decodeTerminal({ address: "t1", state: "zombie" }),
-    (error: unknown) => error instanceof HcSubagentError && error.code === "protocol",
+    (error: unknown) => error instanceof InteractiveSubagentError && error.code === "protocol",
   );
   assert.throws(() => decodeWaitResult({ reason: "x" }));
 });

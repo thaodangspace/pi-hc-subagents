@@ -1,6 +1,6 @@
 {
   "id": "self",
-  "description": "Read-only questions about pi-hc-subagents itself. Every check is a literal file path, symbol, or value from this repository, so the verifier is deterministic and no model judges the answer.",
+  "description": "Read-only questions about pi-interactive-subagents itself. Every check is a literal file path, symbol, or value from this repository, so the verifier is deterministic and no model judges the answer.",
   "fixture": ".",
   "exclude": [
     "node_modules",
@@ -100,7 +100,7 @@
       "expect": {
         "all": [
           "runsRootFor",
-          "PI_HC_SUBAGENTS_RUNS_ROOT",
+          "PI_INTERACTIVE_SUBAGENTS_RUNS_ROOT",
           "src/child/paths.ts"
         ]
       }
@@ -136,15 +136,15 @@
       "prompt": "Which class is the built-in subagent provider, which file implements it, and where is an instance constructed for the service? Give exact paths.",
       "expect": {
         "all": [
-          "HcLocalProvider",
-          "src/intertool/hc-local-provider.ts",
+          "HerdrCoreProvider",
+          "src/intertool/herdr-core-provider.ts",
           "src/intertool/service.ts"
         ]
       }
     },
     {
       "id": "control-actions",
-      "prompt": "List every action value accepted by hc_subagent_control and name the file that declares them.",
+      "prompt": "List every action value accepted by interactive_subagent_control and name the file that declares them.",
       "expect": {
         "all": [
           "list",
@@ -164,8 +164,8 @@
       "prompt": "Which two environment variables configure the core socket and the anchor terminal for a parent running outside herdr-core, and which module reads them? Give the exact path.",
       "expect": {
         "all": [
-          "PI_HC_SUBAGENTS_SOCKET",
-          "PI_HC_SUBAGENTS_PARENT_TERMINAL",
+          "PI_INTERACTIVE_SUBAGENTS_SOCKET",
+          "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL",
           "src/config/schema.ts"
         ]
       }
@@ -177,7 +177,7 @@
         "all": [
           "src/child/pipe-server.ts",
           "startChildPipeServer",
-          "PI_HC_PIPE"
+          "PI_INTERACTIVE_SUBAGENT_PIPE"
         ]
       }
     },
@@ -200,7 +200,7 @@
       "prompt": "Which environment variable swaps the real pi child for a test fake, where is the fake implemented, and which module reads the variable when building the spawn plan?",
       "expect": {
         "all": [
-          "PI_HC_SUBAGENTS_TEST_CHILD",
+          "PI_INTERACTIVE_SUBAGENTS_TEST_CHILD",
           "test/fixtures/fake-child.ts",
           "src/child/child-command.ts"
         ]
@@ -223,7 +223,7 @@
       "expect": {
         "all": [
           "detectPrerequisites",
-          "src/runtime/prerequisites.ts"
+          "src/backend/herdr-prerequisites.ts"
         ],
         "any": [
           "missing_env",

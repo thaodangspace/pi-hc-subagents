@@ -5,6 +5,7 @@
  * `pi.appendEntry`. Task text and result text never enter session entries.
  */
 import type { AgentAccess, AgentSourceKind, ThinkingLevel } from "../agents/agents.ts";
+import { canonicalProviderId } from "../intertool/provider-id.ts";
 import type {
   SubagentRecord,
   SubagentState,
@@ -12,7 +13,9 @@ import type {
   Usage,
 } from "./types.ts";
 
-export const RUN_ENTRY_TYPE = "hc-subagents-run";
+export const RUN_ENTRY_TYPE = "interactive-subagents-run";
+/** Pre-rebrand branch entry; read for resume, never written. */
+export const LEGACY_RUN_ENTRY_TYPE = "hc-subagents-run";
 export const PERSISTENCE_VERSION = 1;
 
 export interface PersistedTurnRef {
@@ -41,6 +44,8 @@ export interface PersistedRunSummary {
   state: SubagentState;
   background: boolean;
   origin: string;
+  /** Canonical provider id; a pre-rebrand `hc-local` is normalized on read. */
+  provider?: string;
   turn: number;
   createdAt: string;
   updatedAt: string;
@@ -103,6 +108,7 @@ export function toPersistedSummary(record: SubagentRecord): PersistedRunSummary 
     state: record.state,
     background: record.background,
     origin: record.origin,
+    ...(record.provider ? { provider: record.provider } : {}),
     turn: record.turn,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -171,6 +177,10 @@ export function parsePersistedSummary(value: unknown): PersistedRunSummary | nul
     ),
   };
   if (typeof value.settledAt === "string") summary.settledAt = value.settledAt;
+  const provider = canonicalProviderId(
+    typeof value.provider === "string" && value.provider.length > 0 ? value.provider : undefined,
+  );
+  if (provider !== undefined) summary.provider = provider;
   if (typeof value.pipeName === "string") summary.pipeName = value.pipeName;
   if (typeof value.outcome === "string") summary.outcome = value.outcome as TurnOutcome;
   if (isRecord(value.usage)) summary.usage = value.usage as unknown as Usage;
@@ -197,7 +207,8 @@ export function summariesForParent(
 ): PersistedRunSummary[] {
   const byChild = new Map<string, PersistedRunSummary>();
   for (const entry of entries) {
-    if (entry.type !== "custom" || entry.customType !== RUN_ENTRY_TYPE) continue;
+    if (entry.type !== "custom") continue;
+    if (entry.customType !== RUN_ENTRY_TYPE && entry.customType !== LEGACY_RUN_ENTRY_TYPE) continue;
     const summary = parsePersistedSummary(entry.data);
     if (!summary || summary.parentSessionId !== parentSessionId) continue;
     const previous = byChild.get(summary.childId);

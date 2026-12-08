@@ -1,7 +1,7 @@
 /**
  * Status widget and footer.
  *
- * One key holds two sections: the optional plan block (fed by `hc_plan`) and one
+ * One key holds two sections: the optional plan block (fed by `planing`) and one
  * line per active child, sharing a ten-line budget. Never includes task or
  * result text. Rendering is debounced to 250 ms and refreshed once per second so
  * elapsed durations stay current.
@@ -14,8 +14,8 @@ import { MAX_PLAN_LINES, formatPlanLines, type Plan } from "../runtime/plan-stor
 import { formatDuration } from "../runtime/result-format.ts";
 import type { SubagentRecord } from "../runtime/types.ts";
 
-export const WIDGET_KEY = "hc-subagents";
-export const STATUS_KEY = "hc-subagents";
+export const WIDGET_KEY = "interactive-subagents";
+export const STATUS_KEY = "interactive-subagents";
 export const MAX_WIDGET_LINES = 6;
 /**
  * Hard ceiling for one widget key: pi truncates beyond `MAX_WIDGET_LINES` in
@@ -163,7 +163,7 @@ export interface WidgetUi {
   setWidget(key: string, content: string[] | undefined, options?: { placement?: "aboveEditor" | "belowEditor" }): void;
 }
 
-export interface HcSubagentsWidgetOptions {
+export interface InteractiveSubagentsWidgetOptions {
   now?: () => number;
   width?: () => number;
   debounceMs?: number;
@@ -172,7 +172,7 @@ export interface HcSubagentsWidgetOptions {
   statusMode?: UiStatusMode;
 }
 
-export class HcSubagentsWidget {
+export class InteractiveSubagentsWidget {
   readonly #ui: WidgetUi;
   readonly #now: () => number;
   readonly #width: () => number;
@@ -188,7 +188,7 @@ export class HcSubagentsWidget {
   #lastStatus: string | undefined;
   #disposed = false;
 
-  constructor(ui: WidgetUi, options: HcSubagentsWidgetOptions = {}) {
+  constructor(ui: WidgetUi, options: InteractiveSubagentsWidgetOptions = {}) {
     this.#ui = ui;
     this.#now = options.now ?? (() => Date.now());
     this.#width = options.width ?? (() => 100);
@@ -208,7 +208,7 @@ export class HcSubagentsWidget {
     this.#render();
   }
 
-  /** Plan comes from `hc_plan`; `null` clears the block. */
+  /** Plan comes from `planing`; `null` clears the block. */
   setPlan(plan: Plan | null): void {
     this.#plan = plan;
     this.#render();

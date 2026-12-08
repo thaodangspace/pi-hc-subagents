@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 
 import { parseSessionWithRetry } from "../child/session-read.ts";
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 import type { SubagentResult } from "../runtime/run-ops.ts";
 import { readResultFile } from "../runtime/result-store.ts";
 import type { SubagentState, TurnOutcome } from "../runtime/types.ts";
@@ -52,7 +52,7 @@ export class PiSessionResultAdapter implements ResultAdapter {
 
     const sessionFile = input.sessionFile;
     if (!sessionFile) {
-      throw new HcSubagentError("not_found", "the pi result adapter has no session file or result file");
+      throw new InteractiveSubagentError("not_found", "the pi result adapter has no session file or result file");
     }
 
     const parsed = await parseSessionWithRetry(

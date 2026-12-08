@@ -1,16 +1,23 @@
 /**
  * Parent notification queue for background children.
  *
- * Delivery is a custom message (`hc-subagent-result`), never a user message.
+ * Delivery is a custom message (`interactive-subagent-result`), never a user
+ * message.
  * Notifications are deduplicated by their delivery key: a result keys on
  * `(childId, turn, settle time)` so two genuine settles sharing one `hc` turn
  * are both delivered while a replay of one publish is not, and a blocked
  * episode adds its episode number. Batched to at most three per delivery, and
  * retried while the parent is busy or compacting.
  */
+import { CONTROL_TOOL_NAME } from "../tools/names.ts";
 import type { SubagentRecord, SubagentState, TurnOutcome } from "./types.ts";
 
-export const ASYNC_MESSAGE_TYPE = "hc-subagent-result";
+export const ASYNC_MESSAGE_TYPE = "interactive-subagent-result";
+/**
+ * Pre-rebrand custom message type. Renderers keep it registered so a restored
+ * session still renders its older notification cards.
+ */
+export const LEGACY_ASYNC_MESSAGE_TYPE = "hc-subagent-result";
 export const MAX_BATCH = 3;
 const DEFAULT_RETRY_DELAY_MS = 2_000;
 const MAX_TRACKED_KEYS = 500;
@@ -97,7 +104,7 @@ function summaryContent(items: NotificationItem[], limit = SUMMARY_MAX_BYTES): s
       }`,
     );
   }
-  lines.push("Use hc_subagent_control result <id> for the full text.");
+  lines.push(`Use ${CONTROL_TOOL_NAME} result <id> for the full text.`);
   const text = lines.join("\n");
   if (Buffer.byteLength(text, "utf8") <= limit) return text;
   return `${text.slice(0, limit)}\n[... summary truncated ...]`;

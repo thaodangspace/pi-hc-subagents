@@ -6,8 +6,8 @@
  * through hooks, and releases its scheduler slot exactly once. Timers are
  * `unref`ed so a monitor never keeps the process alive on its own.
  */
-import type { TerminalRecord } from "../core/hc-types.ts";
-import { toHcSubagentError } from "../core/error.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
+import { toInteractiveSubagentError } from "../core/error.ts";
 import { parseSessionWithRetry, type ParsedSessionFile } from "../child/session-read.ts";
 import { abortChild } from "../child/wait-child.ts";
 import type { ToolSession } from "../tools/session.ts";
@@ -33,7 +33,7 @@ export interface MonitorOptions {
   session: ToolSession;
   record: SubagentRecord;
   /** The terminal snapshot returned by `terminal.run`. */
-  terminal: TerminalRecord;
+  terminal: TerminalSnapshot;
   machine: ChildStateMachine;
   turnStartedAtMs: number;
   resultFile: string;
@@ -119,12 +119,12 @@ export class AsyncMonitor {
     for (;;) {
       if (this.#stopped) return;
 
-      let terminal: TerminalRecord;
+      let terminal: TerminalSnapshot;
       try {
-        terminal = await session.runtime.core.get(record.terminal);
+        terminal = await session.runtime.backend.get(record.terminal);
       } catch (error) {
         if (this.#stopped) return;
-        const normalized = toHcSubagentError(error);
+        const normalized = toInteractiveSubagentError(error);
         if (normalized.code === "not_found" || normalized.code === "finished") {
           await this.#finishExited(last, "terminal was removed or could not be found");
           return;
@@ -176,7 +176,7 @@ export class AsyncMonitor {
     }
   }
 
-  #applyTerminal(terminal: TerminalRecord, transition: Transition): void {
+  #applyTerminal(terminal: TerminalSnapshot, transition: Transition): void {
     const { session, record, machine } = this.#options;
     const existing = session.registry.get(record.childId) ?? record;
     session.registry.applyTerminal(record.childId, terminal);
@@ -205,7 +205,7 @@ export class AsyncMonitor {
   }
 
   async #handleBlocked(
-    terminal: TerminalRecord,
+    terminal: TerminalSnapshot,
     transition: Extract<Transition, { type: "blocked" }>,
   ): Promise<void> {
     const { session, record, hooks } = this.#options;
@@ -238,7 +238,7 @@ export class AsyncMonitor {
     hooks?.onBlocked?.(updated, transition.episode, transition.kind, transition.message, screenTail);
   }
 
-  async #finishSettled(terminal: TerminalRecord, observedBy: "push" | "poll"): Promise<void> {
+  async #finishSettled(terminal: TerminalSnapshot, observedBy: "push" | "poll"): Promise<void> {
     const parsed = await this.#parseSession(true);
     const finalized = await finalizeFromSession({
       session: this.#options.session,
@@ -254,7 +254,7 @@ export class AsyncMonitor {
     await this.#publish(finalized);
   }
 
-  async #finishExited(terminal: TerminalRecord, reason: string): Promise<void> {
+  async #finishExited(terminal: TerminalSnapshot, reason: string): Promise<void> {
     const parsed = await this.#parseSession(true);
     const failedParse = !parsed || parsed.state === "failed" || parsed.state === "pending";
     if (failedParse) {
@@ -287,10 +287,10 @@ export class AsyncMonitor {
     await this.#publish(finalized);
   }
 
-  async #finishStartupTimeout(terminal: TerminalRecord): Promise<void> {
+  async #finishStartupTimeout(terminal: TerminalSnapshot): Promise<void> {
     const { session, record } = this.#options;
     if (session.runtime.config.killOnTimeout) {
-      await abortChild(session.runtime.core, record.terminal, {
+      await abortChild(session.runtime.backend, record.terminal, {
         kill: true,
         pollMs: session.runtime.config.pollIntervalMs,
       }).catch(() => {});
@@ -298,7 +298,7 @@ export class AsyncMonitor {
     await this.#finishFallback(terminal, "timeout", "the task did not start before the startup timeout");
   }
 
-  async #finishFallback(terminal: TerminalRecord, outcome: "error" | "timeout" | "exited", error: string): Promise<void> {
+  async #finishFallback(terminal: TerminalSnapshot, outcome: "error" | "timeout" | "exited", error: string): Promise<void> {
     const finalized = await finalizeFromSession({
       session: this.#options.session,
       record: this.#options.session.registry.get(this.childId) ?? this.#options.record,
@@ -319,7 +319,7 @@ export class AsyncMonitor {
     const current = session.registry.get(this.childId) ?? record;
     if (current.sessionFile !== file) {
       session.registry.update(this.childId, { sessionFile: file });
-      void session.runtime.core.label(record.terminal, { "pi-hc-session": file }).catch(() => {});
+      void session.runtime.backend.label(record.terminal, { "interactive-subagent-session": file }).catch(() => {});
     }
     return parseSessionWithRetry(
       file,

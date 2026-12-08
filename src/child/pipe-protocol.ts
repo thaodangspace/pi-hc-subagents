@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 
 export const PIPE_VERSION = 1;
 export const NOTIFICATION_VERSION = 1;
@@ -24,7 +24,15 @@ export const MAX_PIPE_SESSION_FILE_BYTES = 4 * 1024;
 export const MAX_PIPE_ID_LENGTH = 128;
 const MAX_PIPE_TIMESTAMP_LENGTH = 64;
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
-const PIPE_NAME_RE = /^pi-hc-[a-f0-9]{16}-[A-Za-z0-9._-]{1,64}$/;
+/**
+ * Canonical private pipe prefix. Short on purpose: a Unix socket path is
+ * limited to ~100 bytes, and `/tmp` plus the parent hash plus a child id
+ * already eats most of it. The pre-rebrand `pi-hc-` name is still accepted so a
+ * child started by an older parent stays reachable.
+ */
+export const PIPE_NAME_PREFIX = "pi-ia-";
+export const LEGACY_PIPE_NAME_PREFIX = "pi-hc-";
+const PIPE_NAME_RE = /^pi-(?:ia|hc)-[a-f0-9]{16}-[A-Za-z0-9._-]{1,64}$/;
 
 export type PipeRequestType = "ping" | "prompt" | "follow_up" | "interrupt" | "shutdown" | "result";
 
@@ -95,29 +103,42 @@ function validId(value: unknown): value is string {
 }
 
 export function validatePipeName(name: string): string | null {
-  if (!PIPE_NAME_RE.test(name)) return "pipe name must match pi-hc-<16 hex>-<child id>";
+  if (!PIPE_NAME_RE.test(name)) return "pipe name must match pi-ia-<16 hex>-<child id>";
   return null;
 }
 
-/** `pi-hc-<sha256(parentCwd)[0..16]>-<childId>` */
-export function pipeNameFor(parentCwd: string, childId: string): string {
+function pipeName(prefix: string, parentCwd: string, childId: string): string {
   const hash = createHash("sha256").update(path.resolve(parentCwd)).digest("hex").slice(0, 16);
   const safeChild = childId.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64);
-  if (safeChild.length === 0) throw new HcSubagentError("validation", "child id is not pipe-safe");
-  return `pi-hc-${hash}-${safeChild}`;
+  if (safeChild.length === 0) throw new InteractiveSubagentError("validation", "child id is not pipe-safe");
+  return `${prefix}${hash}-${safeChild}`;
+}
+
+/** `pi-ia-<sha256(parentCwd)[0..16]>-<childId>` */
+export function pipeNameFor(parentCwd: string, childId: string): string {
+  return pipeName(PIPE_NAME_PREFIX, parentCwd, childId);
+}
+
+/** Same pipe with the pre-rebrand `pi-hc-` prefix; only for reaching an old child. */
+export function legacyPipeNameFor(parentCwd: string, childId: string): string {
+  return pipeName(LEGACY_PIPE_NAME_PREFIX, parentCwd, childId);
 }
 
 export function pipeDir(): string {
-  return process.env.PI_HC_SUBAGENTS_TEST_PIPE_DIR ?? "/tmp";
+  return (
+    process.env.PI_INTERACTIVE_SUBAGENTS_TEST_PIPE_DIR ??
+    process.env.PI_HC_SUBAGENTS_TEST_PIPE_DIR ??
+    "/tmp"
+  );
 }
 
 export function pipePathFor(name: string, dir = pipeDir()): string {
   const issue = validatePipeName(name);
-  if (issue) throw new HcSubagentError("validation", issue);
+  if (issue) throw new InteractiveSubagentError("validation", issue);
   const socketPath = path.join(dir, `${name}.sock`);
   // Linux sun_path is 108 bytes; keep a margin for other platforms.
   if (Buffer.byteLength(socketPath, "utf8") > 100) {
-    throw new HcSubagentError("validation", "private pipe path is too long");
+    throw new InteractiveSubagentError("validation", "private pipe path is too long");
   }
   return socketPath;
 }
@@ -131,10 +152,10 @@ export function decodePipeRequest(line: string): PipeRequest {
   try {
     raw = JSON.parse(line) as unknown;
   } catch {
-    throw new HcSubagentError("protocol", "pipe frame is not valid JSON");
+    throw new InteractiveSubagentError("protocol", "pipe frame is not valid JSON");
   }
-  if (!isRecord(raw)) throw new HcSubagentError("protocol", "pipe frame must be an object");
-  if (!validId(raw.id)) throw new HcSubagentError("protocol", "pipe request id is missing or invalid");
+  if (!isRecord(raw)) throw new InteractiveSubagentError("protocol", "pipe frame must be an object");
+  if (!validId(raw.id)) throw new InteractiveSubagentError("protocol", "pipe request id is missing or invalid");
   const type = raw.type;
   switch (type) {
     case "ping":
@@ -145,10 +166,10 @@ export function decodePipeRequest(line: string): PipeRequest {
     case "prompt":
     case "follow_up": {
       if (typeof raw.text !== "string" || raw.text.trim().length === 0) {
-        throw new HcSubagentError("validation", "pipe message must not be empty");
+        throw new InteractiveSubagentError("validation", "pipe message must not be empty");
       }
       if (Buffer.byteLength(raw.text, "utf8") > MAX_PIPE_MESSAGE_BYTES) {
-        throw new HcSubagentError("validation", `pipe message exceeds ${MAX_PIPE_MESSAGE_BYTES} bytes`);
+        throw new InteractiveSubagentError("validation", `pipe message exceeds ${MAX_PIPE_MESSAGE_BYTES} bytes`);
       }
       if (type === "follow_up") {
         return { type, id: raw.id, text: raw.text, ...(raw.steer === undefined ? {} : { steer: raw.steer === true }) };
@@ -156,7 +177,7 @@ export function decodePipeRequest(line: string): PipeRequest {
       return { type, id: raw.id, text: raw.text };
     }
     default:
-      throw new HcSubagentError("protocol", `unknown pipe request type: ${String(type)}`);
+      throw new InteractiveSubagentError("protocol", `unknown pipe request type: ${String(type)}`);
   }
 }
 
@@ -165,18 +186,18 @@ export function decodePipeResponse(line: string): PipeResponse {
   try {
     raw = JSON.parse(line) as unknown;
   } catch {
-    throw new HcSubagentError("protocol", "pipe response is not valid JSON");
+    throw new InteractiveSubagentError("protocol", "pipe response is not valid JSON");
   }
-  if (!isRecord(raw)) throw new HcSubagentError("protocol", "pipe response must be an object");
-  if (!validId(raw.id)) throw new HcSubagentError("protocol", "pipe response id is missing or invalid");
+  if (!isRecord(raw)) throw new InteractiveSubagentError("protocol", "pipe response must be an object");
+  if (!validId(raw.id)) throw new InteractiveSubagentError("protocol", "pipe response id is missing or invalid");
   if (raw.type === "ok") return raw as unknown as PipeOkResponse;
   if (raw.type === "error") {
     if (typeof raw.code !== "string" || typeof raw.message !== "string") {
-      throw new HcSubagentError("protocol", "pipe error response is malformed");
+      throw new InteractiveSubagentError("protocol", "pipe error response is malformed");
     }
     return raw as unknown as PipeErrorResponse;
   }
-  throw new HcSubagentError("protocol", "unknown pipe response type");
+  throw new InteractiveSubagentError("protocol", "unknown pipe response type");
 }
 
 export function errorFrame(
@@ -220,22 +241,22 @@ function validSessionFile(value: unknown): value is string | null | undefined {
 
 /** Validate a parsed record and rebuild it, so callers never hold the raw value. */
 function validateNotification(raw: unknown): PipeSettledNotification {
-  if (!isRecord(raw)) throw new HcSubagentError("protocol", "pipe notification must be an object");
-  if (raw.type !== "settled") throw new HcSubagentError("protocol", "unknown pipe notification type");
+  if (!isRecord(raw)) throw new InteractiveSubagentError("protocol", "pipe notification must be an object");
+  if (raw.type !== "settled") throw new InteractiveSubagentError("protocol", "unknown pipe notification type");
   if (raw.v !== NOTIFICATION_VERSION) {
-    throw new HcSubagentError("protocol", `unsupported pipe notification version: ${String(raw.v)}`);
+    throw new InteractiveSubagentError("protocol", `unsupported pipe notification version: ${String(raw.v)}`);
   }
   if (!validTurn(raw.turn)) {
-    throw new HcSubagentError("protocol", "pipe notification turn is missing or invalid");
+    throw new InteractiveSubagentError("protocol", "pipe notification turn is missing or invalid");
   }
   if (typeof raw.status !== "string" || !NOTIFICATION_STATUSES.has(raw.status)) {
-    throw new HcSubagentError("protocol", "pipe notification status is missing or invalid");
+    throw new InteractiveSubagentError("protocol", "pipe notification status is missing or invalid");
   }
   if (!validTimestamp(raw.at)) {
-    throw new HcSubagentError("protocol", "pipe notification at is missing or not an ISO timestamp");
+    throw new InteractiveSubagentError("protocol", "pipe notification at is missing or not an ISO timestamp");
   }
   if (!validSessionFile(raw.sessionFile)) {
-    throw new HcSubagentError("protocol", "pipe notification sessionFile is invalid");
+    throw new InteractiveSubagentError("protocol", "pipe notification sessionFile is invalid");
   }
   const notification: PipeSettledNotification = {
     type: "settled",
@@ -250,13 +271,13 @@ function validateNotification(raw: unknown): PipeSettledNotification {
 
 export function decodePipeNotification(line: string): PipeNotification {
   if (Buffer.byteLength(line, "utf8") > MAX_PIPE_FRAME_BYTES) {
-    throw new HcSubagentError("protocol", `pipe notification exceeds ${MAX_PIPE_FRAME_BYTES} bytes`);
+    throw new InteractiveSubagentError("protocol", `pipe notification exceeds ${MAX_PIPE_FRAME_BYTES} bytes`);
   }
   let raw: unknown;
   try {
     raw = JSON.parse(line) as unknown;
   } catch {
-    throw new HcSubagentError("protocol", "pipe notification is not valid JSON");
+    throw new InteractiveSubagentError("protocol", "pipe notification is not valid JSON");
   }
   return validateNotification(raw);
 }

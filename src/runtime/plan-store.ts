@@ -1,8 +1,8 @@
 /**
- * Plan state for the TUI progress block (`hc_plan`).
+ * Plan state for the TUI progress block (`planing`).
  *
  * Pure: no pi import, no filesystem, no network, no clock. The parent model is
- * the only source of truth for item status — `hc_plan` replaces the whole list
+ * the only source of truth for item status — `planing` replaces the whole list
  * — so this module only validates, counts, and selects the visible window.
  * Nothing here decides that an item finished; a settled child never advances a
  * phase (SPEC §17.2).
@@ -19,7 +19,8 @@ export interface Plan {
   items: readonly PlanItem[];
 }
 
-export const PLAN_TOOL_NAME = "hc_plan";
+export const PLAN_TOOL_NAME = "planing";
+const LEGACY_PLAN_TOOL_NAME = "hc_plan";
 export const MAX_PLAN_ITEMS = 50;
 export const MAX_PLAN_TITLE_CHARS = 120;
 export const MAX_PLAN_PAYLOAD_BYTES = 8 * 1024;
@@ -189,7 +190,7 @@ export function formatPlanLines(plan: Plan, options: PlanLinesOptions = {}): str
   return lines;
 }
 
-/** Every item, for `/hc-subagents plan`; the widget is the bounded view. */
+/** Every item, for `/interactive-subagents plan`; the widget is the bounded view. */
 export function formatPlanAll(plan: Plan): string[] {
   if (plan.items.length === 0) return [];
   return [formatPlanHeader(plan), ...plan.items.map((item, index) => formatPlanItemLine(item, index))];
@@ -214,8 +215,8 @@ export interface PlanScanOptions {
 }
 
 /**
- * Last `hc_plan` result on the branch, used to restore the block after
- * `/reload`, `-r`, or a tree navigation.
+ * Last `planing` or legacy `hc_plan` result on the branch, used to restore
+ * the block after `/reload`, `-r`, or a tree navigation.
  *
  * Reads `message.details` only: `message.content` is the model-facing text and
  * may have been rewritten by compaction.
@@ -226,7 +227,8 @@ export function selectLastPlan(entries: readonly unknown[], options: PlanScanOpt
   for (let index = entries.length - 1; index >= start; index -= 1) {
     const entry = asRecord(entries[index]);
     const message = asRecord(entry?.message);
-    if (!message || message.role !== "toolResult" || message.toolName !== PLAN_TOOL_NAME) continue;
+    if (!message || message.role !== "toolResult") continue;
+    if (message.toolName !== PLAN_TOOL_NAME && message.toolName !== LEGACY_PLAN_TOOL_NAME) continue;
     const details = asRecord(message.details);
     if (!details) continue;
     const normalized = normalizePlan(details.items);

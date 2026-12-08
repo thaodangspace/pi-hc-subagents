@@ -7,7 +7,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 
 export const SESSION_LOCATE_TIMEOUT_MS = 10_000;
 export const SESSION_LOCATE_POLL_MS = 200;
@@ -40,7 +40,7 @@ export async function locateSessionFile(options: LocateSessionOptions): Promise<
   const pollMs = options.pollMs ?? SESSION_LOCATE_POLL_MS;
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (options.signal?.aborted) throw new HcSubagentError("aborted", "session location aborted");
+    if (options.signal?.aborted) throw new InteractiveSubagentError("aborted", "session location aborted");
     const found = await findSessionInDir(options.sessionDir, options.childId);
     if (found) return found;
     if (Date.now() >= deadline) return null;
@@ -56,7 +56,7 @@ async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new HcSubagentError("aborted", "session location aborted"));
+      reject(new InteractiveSubagentError("aborted", "session location aborted"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });

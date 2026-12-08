@@ -2,9 +2,13 @@
  * Intertool service v1.
  *
  * Consumers reach this object through
- * `globalThis[Symbol.for("pi-hc-subagents.service.v1")]` and/or the
- * `hc-subagents:ready` event. It is in-process only and applies the same agent,
- * trust, concurrency, and recording rules as the tools.
+ * `globalThis[Symbol.for("pi-interactive-subagents.service.v1")]` and/or the
+ * `interactive-subagents:ready` event. It is in-process only and applies the
+ * same agent, trust, concurrency, and recording rules as the tools.
+ *
+ * The symbol and event namespace are part of the breaking rebrand: the old
+ * `pi-hc-subagents.service.v1` symbol and `hc-subagents:*` events are gone, so a
+ * consumer must be updated (`SPEC.md` §19).
  *
  * Providers are an extension point (see `adapters.ts`): the service validates
  * the request, picks the first matching provider, and contains provider/adapter
@@ -23,7 +27,7 @@ import {
   validateAgentForSpawn,
 } from "../agents/agents.ts";
 import { PiSessionResultAdapter } from "../child/pi-result-adapter.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError } from "../core/error.ts";
 import type { FinalizeResult } from "../runtime/finalize.ts";
 import { sendFollowUp } from "../runtime/follow-up.ts";
 import {
@@ -49,12 +53,13 @@ import {
   type SpawnRequest,
   type SubagentProvider,
 } from "./adapters.ts";
-import { EventPublisher, type SubagentEvent, type SubagentEventListener } from "./events.ts";
-import { HcLocalProvider } from "./hc-local-provider.ts";
+import { EVENT_NAMESPACE, EventPublisher, type SubagentEvent, type SubagentEventListener } from "./events.ts";
+import { HerdrCoreProvider } from "./herdr-core-provider.ts";
+import { HERDR_CORE_PROVIDER_ID, canonicalProviderId } from "./provider-id.ts";
 
-export const SERVICE_SYMBOL_NAME = "pi-hc-subagents.service.v1";
-export const READY_EVENT = "hc-subagents:ready";
-export const SHUTDOWN_EVENT = "hc-subagents:shutdown";
+export const SERVICE_SYMBOL_NAME = "pi-interactive-subagents.service.v1";
+export const READY_EVENT = "interactive-subagents:ready";
+export const SHUTDOWN_EVENT = "interactive-subagents:shutdown";
 export const SERVICE_VERSION = 1 as const;
 export const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000;
 
@@ -68,8 +73,8 @@ export type ServiceFeature =
   | "providers"
   | "result-adapters";
 
-export interface HcSubagentsCapabilities {
-  backend: "hc-local";
+export interface InteractiveSubagentsCapabilities {
+  backend: typeof HERDR_CORE_PROVIDER_ID;
   coreVersion: string;
   piVersion: string;
   platforms: string[];
@@ -90,9 +95,9 @@ export interface SendOutcome {
   result?: SubagentResult;
 }
 
-export interface HcSubagentsService {
+export interface InteractiveSubagentsService {
   readonly version: 1;
-  readonly capabilities: HcSubagentsCapabilities;
+  readonly capabilities: InteractiveSubagentsCapabilities;
   list(filter?: { includeFinished?: boolean }): Promise<SubagentView[]>;
   get(id: string): SubagentView | undefined;
   spawn(request: SpawnRequest): Promise<SubagentView>;
@@ -163,10 +168,10 @@ function resolveProviderCwd(parentCwd: string, requested?: string): string {
   try {
     stat = statSync(candidate);
   } catch {
-    throw new HcSubagentError("validation", `cwd does not exist: ${candidate}`);
+    throw new InteractiveSubagentError("validation", `cwd does not exist: ${candidate}`);
   }
   if (!stat.isDirectory()) {
-    throw new HcSubagentError("validation", `cwd is not a directory: ${candidate}`);
+    throw new InteractiveSubagentError("validation", `cwd is not a directory: ${candidate}`);
   }
   return candidate;
 }
@@ -226,9 +231,9 @@ function syntheticRecord(
   };
 }
 
-export class IntertoolServiceV1 implements HcSubagentsService {
+export class IntertoolServiceV1 implements InteractiveSubagentsService {
   readonly version = SERVICE_VERSION;
-  readonly capabilities: HcSubagentsCapabilities;
+  readonly capabilities: InteractiveSubagentsCapabilities;
   readonly #session: ToolSession;
   readonly #events: EventPublisher;
   readonly #now: () => number;
@@ -245,7 +250,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
     this.#session = options.session;
     this.#now = options.now ?? (() => Date.now());
     if (!this.#session.providers) {
-      this.#session.providers = new ProviderRegistry([new HcLocalProvider(this.#session)]);
+      this.#session.providers = new ProviderRegistry([new HerdrCoreProvider(this.#session)]);
     }
     if (!this.#session.resultAdapters) {
       this.#session.resultAdapters = new ResultAdapterRegistry(new PiSessionResultAdapter());
@@ -260,7 +265,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
       now: () => new Date(this.#now()),
     });
     this.capabilities = {
-      backend: "hc-local",
+      backend: HERDR_CORE_PROVIDER_ID,
       coreVersion: options.session.runtime.prerequisites.coreVersion ?? "unknown",
       piVersion: options.piVersion ?? process.env.PI_VERSION ?? "unknown",
       platforms: [process.platform],
@@ -297,16 +302,16 @@ export class IntertoolServiceV1 implements HcSubagentsService {
   async spawn(request: SpawnRequest): Promise<SubagentView> {
     this.#assertAlive();
     if (typeof request.agent !== "string" || request.agent.trim().length === 0) {
-      throw new HcSubagentError("validation", "agent must not be empty");
+      throw new InteractiveSubagentError("validation", "agent must not be empty");
     }
     if (typeof request.task !== "string" || request.task.trim().length === 0) {
-      throw new HcSubagentError("validation", "task must not be empty");
+      throw new InteractiveSubagentError("validation", "task must not be empty");
     }
     if (Buffer.byteLength(request.task, "utf8") > 256 * 1024) {
-      throw new HcSubagentError("validation", "task exceeds 262144 bytes");
+      throw new InteractiveSubagentError("validation", "task exceeds 262144 bytes");
     }
     if (request.backend !== undefined && (typeof request.backend !== "string" || request.backend.trim().length === 0)) {
-      throw new HcSubagentError("validation", "backend must be a non-empty string");
+      throw new InteractiveSubagentError("validation", "backend must be a non-empty string");
     }
 
     const origin = request.origin ?? "intertool";
@@ -320,19 +325,19 @@ export class IntertoolServiceV1 implements HcSubagentsService {
           const current = this.#session.registry.get(existing.view.childId);
           return structuredClone(current ?? existing.view);
         }
-        throw new HcSubagentError("validation", `clientRequestId ${request.clientRequestId} was reused with different input`);
+        throw new InteractiveSubagentError("validation", `clientRequestId ${request.clientRequestId} was reused with different input`);
       }
       this.#pruneIdempotency();
     }
 
-    if (request.signal?.aborted) throw new HcSubagentError("aborted", "spawn aborted before start");
+    if (request.signal?.aborted) throw new InteractiveSubagentError("aborted", "spawn aborted before start");
 
     const selection = this.#providers.select(request);
     if (!selection.provider) {
       const registered = this.#providers.list().map((provider) => provider.id).join(", ") || "none";
-      throw new HcSubagentError(
+      throw new InteractiveSubagentError(
         "unsupported_backend",
-        `no provider handles backend "${request.backend ?? "hc-local"}"`,
+        `no provider handles backend "${request.backend ?? HERDR_CORE_PROVIDER_ID}"`,
         { hint: `registered providers: ${registered}` },
       );
     }
@@ -341,9 +346,9 @@ export class IntertoolServiceV1 implements HcSubagentsService {
     try {
       child = await selection.provider.spawn(request, this.#createHost(request));
     } catch (error) {
-      const normalized = toHcSubagentError(error, "spawn_failed");
+      const normalized = toInteractiveSubagentError(error, "spawn_failed");
       throw normalized.code === "unknown"
-        ? new HcSubagentError("spawn_failed", normalized.message, {
+        ? new InteractiveSubagentError("spawn_failed", normalized.message, {
             ...(normalized.hint === undefined ? {} : { hint: normalized.hint }),
             cause: normalized,
           })
@@ -358,16 +363,16 @@ export class IntertoolServiceV1 implements HcSubagentsService {
       typeof child.wait !== "function" ||
       typeof child.cancel !== "function"
     ) {
-      throw new HcSubagentError("protocol", `provider ${selection.provider.id} returned an invalid child`);
+      throw new InteractiveSubagentError("protocol", `provider ${selection.provider.id} returned an invalid child`);
     }
 
     let record: SubagentRecord;
     if (child.record) {
       if (child.record.parentSessionId !== this.#session.runtime.parentSessionId) {
-        throw new HcSubagentError("protocol", "provider returned a child owned by another parent session");
+        throw new InteractiveSubagentError("protocol", "provider returned a child owned by another parent session");
       }
       if (child.record.childId !== child.childId) {
-        throw new HcSubagentError("protocol", "provider record and child ids do not match");
+        throw new InteractiveSubagentError("protocol", "provider record and child ids do not match");
       }
       record = this.#session.registry.get(child.record.childId) ?? this.#session.registry.create(child.record);
       if (record.provider === undefined) {
@@ -411,7 +416,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
         }
         return result;
       } catch (error) {
-        const normalized = toHcSubagentError(error, "provider_failed");
+        const normalized = toInteractiveSubagentError(error, "provider_failed");
         const adapted = await this.#readWithAdapter(record, handle.providerId);
         if (adapted) {
           this.#providerChildren.delete(record.childId);
@@ -440,14 +445,15 @@ export class IntertoolServiceV1 implements HcSubagentsService {
   ): Promise<SendOutcome> {
     this.#assertAlive();
     if (typeof message !== "string" || message.trim().length === 0) {
-      throw new HcSubagentError("validation", "message must not be empty");
+      throw new InteractiveSubagentError("validation", "message must not be empty");
     }
     const record = resolveOwnedRecord(this.#session, id);
     const handle = this.#providerChildren.get(record.childId);
-    if ((handle && handle.providerId !== "hc-local") || (!handle && record.provider && record.provider !== "hc-local")) {
-      throw new HcSubagentError(
+    const providerId = handle?.providerId ?? record.provider;
+    if (providerId !== undefined && canonicalProviderId(providerId) !== HERDR_CORE_PROVIDER_ID) {
+      throw new InteractiveSubagentError(
         "unsupported",
-        `provider ${handle?.providerId ?? record.provider} does not support follow-up messages`,
+        `provider ${providerId} does not support follow-up messages`,
       );
     }
     const outcome = await sendFollowUp(this.#session, record, {
@@ -496,7 +502,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
           ...(opts.force === undefined ? {} : { force: opts.force }),
         });
       } catch (error) {
-        const normalized = toHcSubagentError(error, "provider_failed");
+        const normalized = toInteractiveSubagentError(error, "provider_failed");
         this.#failProviderRecord(record, normalized);
         this.#providerChildren.delete(record.childId);
         throw normalized;
@@ -548,12 +554,12 @@ export class IntertoolServiceV1 implements HcSubagentsService {
   }
 
   registerProvider(provider: SubagentProvider): () => void {
-    if (this.#disposed) throw new HcSubagentError("unavailable", "hc-subagents service is shut down");
+    if (this.#disposed) throw new InteractiveSubagentError("unavailable", "interactive-subagents service is shut down");
     return this.#providers.register(provider);
   }
 
   registerResultAdapter(adapter: ResultAdapter): () => void {
-    if (this.#disposed) throw new HcSubagentError("unavailable", "hc-subagents service is shut down");
+    if (this.#disposed) throw new InteractiveSubagentError("unavailable", "interactive-subagents service is shut down");
     return this.#resultAdapters.register(adapter);
   }
 
@@ -650,12 +656,12 @@ export class IntertoolServiceV1 implements HcSubagentsService {
       assertProjectTrust(agent: AgentDefinition): void {
         if (agent.source !== "project") return;
         if (!trusted) {
-          throw new HcSubagentError("project_agent_not_trusted", `project agent ${agent.name} requires a trusted project`, {
+          throw new InteractiveSubagentError("project_agent_not_trusted", `project agent ${agent.name} requires a trusted project`, {
             hint: "trust this project in pi before using project-local agents",
           });
         }
         if (request.allowTrustedProjectAgents === true) return;
-        throw new HcSubagentError(
+        throw new InteractiveSubagentError(
           "project_agent_not_trusted",
           `project agent ${agent.name} requires confirmation, but no UI is available`,
           { hint: "pass allowTrustedProjectAgents:true only when you trust this project" },
@@ -733,7 +739,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
     return null;
   }
 
-  #failProviderRecord(record: SubagentRecord, error: HcSubagentError): SubagentResult {
+  #failProviderRecord(record: SubagentRecord, error: InteractiveSubagentError): SubagentResult {
     const now = new Date().toISOString();
     const updated = this.#session.registry.update(record.childId, {
       state: "failed",
@@ -758,7 +764,7 @@ export class IntertoolServiceV1 implements HcSubagentsService {
   }
 
   #assertAlive(): void {
-    if (this.#disposed) throw new HcSubagentError("unavailable", "hc-subagents service is shut down");
+    if (this.#disposed) throw new InteractiveSubagentError("unavailable", "interactive-subagents service is shut down");
   }
 
   #pruneIdempotency(): void {
@@ -791,19 +797,19 @@ export function removeService(target: ServiceInstallTarget = globalThis as unkno
 
 export function serviceFrom(
   target: ServiceInstallTarget = globalThis as unknown as ServiceInstallTarget,
-): HcSubagentsService | undefined {
-  return (target as Record<symbol, unknown>)[Symbol.for(SERVICE_SYMBOL_NAME)] as HcSubagentsService | undefined;
+): InteractiveSubagentsService | undefined {
+  return (target as Record<symbol, unknown>)[Symbol.for(SERVICE_SYMBOL_NAME)] as InteractiveSubagentsService | undefined;
 }
 
 export const SERVICE_EVENT_TYPES: readonly string[] = [
   READY_EVENT,
   SHUTDOWN_EVENT,
-  "hc-subagents:child.spawned",
-  "hc-subagents:child.status",
-  "hc-subagents:child.blocked",
-  "hc-subagents:child.settled",
-  "hc-subagents:child.failed",
-  "hc-subagents:child.removed",
+  `${EVENT_NAMESPACE}:child.spawned`,
+  `${EVENT_NAMESPACE}:child.status`,
+  `${EVENT_NAMESPACE}:child.blocked`,
+  `${EVENT_NAMESPACE}:child.settled`,
+  `${EVENT_NAMESPACE}:child.failed`,
+  `${EVENT_NAMESPACE}:child.removed`,
 ];
 
 export type { SubagentEvent, SubagentEventListener };

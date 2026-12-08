@@ -71,6 +71,6 @@ test("before_agent_start injects the section from a fresh cached catalog", async
 
   const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
   await handler(event);
-  const section = event.systemPromptOptions.sections["hc-subagents-agents"] ?? "";
+  const section = event.systemPromptOptions.sections["interactive-subagents-agents"] ?? "";
   assert.match(section, /reviewer \(package, read-only\): Review code for correctness and security/);
 });

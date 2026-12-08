@@ -8,9 +8,9 @@
  */
 import path from "node:path";
 
-import { pipeClientFor, waitForPipe } from "../child/pipe-transport.ts";
+import { connectChildPipe } from "../child/pipe-transport.ts";
 import { waitForChild } from "../child/wait-child.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError } from "../core/error.ts";
 import type { ToolSession } from "../tools/session.ts";
 import type { FinalizeResult } from "./finalize.ts";
 import { persistRunSummary, readScreenTail } from "./finalize.ts";
@@ -59,27 +59,27 @@ export async function sendFollowUp(
   options: FollowUpOptions,
 ): Promise<FollowUpOutcome> {
   const message = options.message;
-  if (message.trim().length === 0) throw new HcSubagentError("validation", "message must not be empty");
+  if (message.trim().length === 0) throw new InteractiveSubagentError("validation", "message must not be empty");
   if (Buffer.byteLength(message, "utf8") > MAX_FOLLOW_UP_BYTES) {
-    throw new HcSubagentError("validation", `message exceeds ${MAX_FOLLOW_UP_BYTES} bytes`);
+    throw new InteractiveSubagentError("validation", `message exceeds ${MAX_FOLLOW_UP_BYTES} bytes`);
   }
 
-  const terminal = await session.runtime.core.tryGet(record.terminal);
+  const terminal = await session.runtime.backend.tryGet(record.terminal);
   if (!terminal) {
-    throw new HcSubagentError("not_found", `terminal ${record.terminal} no longer exists`, {
+    throw new InteractiveSubagentError("not_found", `terminal ${record.terminal} no longer exists`, {
       hint: "a child cannot be resumed or reattached after /reload or a parent restart; start a new child",
     });
   }
   record = session.registry.applyTerminal(record.childId, terminal);
   if (terminal.state === "finished") {
-    throw new HcSubagentError("finished", `child ${record.childId} has already finished`, {
+    throw new InteractiveSubagentError("finished", `child ${record.childId} has already finished`, {
       hint: "a finished child cannot be resumed; start a new child",
     });
   }
   if (terminal.status?.state === "blocked") {
     const blocked = session.registry.update(record.childId, { state: "blocked", coreStatus: "blocked" });
     session.persistence?.append(blocked);
-    throw new HcSubagentError("blocked", "the child is blocked; a human must answer before a follow-up", {
+    throw new InteractiveSubagentError("blocked", "the child is blocked; a human must answer before a follow-up", {
       hint: `attach with hc attach ${record.terminal}`,
       data: {
         kind: terminal.status?.kind ?? record.turns.at(-1)?.blocked?.kind,
@@ -87,16 +87,30 @@ export async function sendFollowUp(
     });
   }
   if (!record.pipeName) {
-    throw new HcSubagentError("unavailable", "this child has no private follow-up pipe", {
+    throw new InteractiveSubagentError("unavailable", "this child has no private follow-up pipe", {
       hint: "the child predates the private pipe or was restored from another run; a child cannot be resumed after /reload or a parent restart, so start a new child",
     });
   }
 
-  const client = pipeClientFor(session.runtime.cwd, record.childId, record.pipeName);
-  await waitForPipe(client, {
+  // A child launched before the rebrand keeps its old private socket name; the
+  // connector tries the canonical pipe first and falls back to that name.
+  const connected = await connectChildPipe(session.runtime.cwd, record.childId, {
+    ...(record.pipeName === undefined ? {} : { pipeName: record.pipeName }),
     timeoutMs: PIPE_READY_TIMEOUT_MS,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
+  const client = connected.client;
+  if (!client) {
+    const lastError = connected.lastError;
+    throw new InteractiveSubagentError(
+      "unavailable",
+      lastError === null ? "the child private pipe is not reachable" : lastError.message,
+      {
+        hint: "the child may have exited; start a new child instead of resuming this one",
+        ...(lastError === null ? {} : { cause: lastError }),
+      },
+    );
+  }
 
   const baselineTurn = terminal.turn;
   const startedAtMs = Date.now();
@@ -107,7 +121,7 @@ export async function sendFollowUp(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     if (normalized.code === "blocked") {
       const kind = (normalized.data as { kind?: string } | undefined)?.kind;
       const now = new Date().toISOString();
@@ -182,7 +196,7 @@ export async function sendFollowUp(
   if (record.pipeName) session.settleHints?.start(record.childId, record.pipeName);
   const wake = wakeSourceFor(session.settleHints, record.childId);
   const outcome = await waitForChild({
-    core: session.runtime.core,
+    backend: session.runtime.backend,
     terminal: record.terminal,
     machine,
     pollIntervalMs: session.runtime.config.pollIntervalMs,

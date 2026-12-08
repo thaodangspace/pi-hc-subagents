@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Repository guide for coding agents working on `pi-hc-subagents`.
+Repository guide for coding agents working on `pi-interactive-subagents`.
 
 ## What this package is
 
@@ -33,23 +33,24 @@ them at the developer's default core.
 | Path | Responsibility |
 |---|---|
 | `index.ts` | Wiring only: session lifecycle, runtime creation, service installation, tool registration. |
-| `child.ts` | Optional child entry loaded with `-e`: private pipe server, session label, no `hc_subagent*` tools. |
+| `child.ts` | Optional child entry loaded with `-e`: private pipe server, session label, no `interactive_subagent` or `interactive_subagent_control` tools. |
 | `src/core/**` | hc JSON-RPC client, decoders, stable error codes, JSONL framing. No pi imports. |
+| `src/backend/**` | Internal terminal port and built-in herdr-core adapter: readiness, launch flags, terminal I/O, and child-side terminal observations. |
 | `src/config/**` | Config schema/defaults, precedence, env overrides, warnings, agent-dir resolution. |
 | `src/agents/**` | Agent frontmatter/discovery, precedence, access inference, project-agent policy. |
 | `src/child/**` | Deterministic spawn plan, run paths, atomic files, command allowlist, session parsing, pipe protocol/transport, pi result adapter. |
 | `src/runtime/**` | Registry, scheduler, state machine, monitors, wake gate, settle-hint hub, agent catalog, persistence, reconciliation, retention, result publication, provider-aware run operations. |
 | `src/intertool/**` | Service v1, events, provider/result-adapter interfaces and registries, built-in local provider. |
-| `src/tools/**` | `hc_subagent` (single/batch/chain), `hc_subagent_control`, and `hc_plan` tools. No business logic beyond tool adapters. |
-| `src/ui/**` | Widget/footer, renderers, `/hc-subagents` command. |
+| `src/tools/**` | `interactive_subagent` (single/batch/chain), `interactive_subagent_control`, and `planing` tools. No business logic beyond tool adapters. |
+| `src/ui/**` | Widget/footer, renderers, `/interactive-subagents` command. |
 | `src/runtime/settle-hints.ts` | Per-child settled-hint hub: one long-lived pipe subscription per child, bounded listener fan-out, de-dupe/staleness, and counters (no task/result text). |
 | `src/runtime/agent-catalog.ts` | Bounded agent name/description catalog injected through `before_agent_start`; lazy refresh, omitted in child mode. |
 | `src/runtime/wake-gate.ts` | Shared timer/wake/abort wait primitive used by monitors and synchronous waits; a hint shortens a wait but never decides a state. |
-| `src/runtime/plan-store.ts` | Plan state for the TUI block: `hc_plan` normalization/bounds, counts, the visible window, the bounded block, the tool ack, and branch restore. Pure: no pi import, no io, no clock; never advances an item by itself. |
+| `src/runtime/plan-store.ts` | Plan state for the TUI block: `planing` normalization/bounds, counts, the visible window, the bounded block, the tool ack, and branch restore. Pure: no pi import, no io, no clock; never advances an item by itself. |
 | `src/runtime/result-format.ts` | The single model-facing content boundary: handoff extraction, whole-line condensation, the 8 KiB/50 KiB budgets, and the result envelope; `details` flags describe the content it rendered. |
 | `src/runtime/summarizer.ts` | Opt-in, gated single-shot report summarizer: the gates, 128 KiB in / 4 KiB out, the 10 s deadline, one call per settled turn, and stable fallback codes. No pi import, no network, no filesystem. |
 | `src/runtime/summarizer-gateway.ts` | pi-facing summarizer adapter: model, auth lookup, and `generate` are injected, so this module imports no pi code; a missing model/auth yields `null` plus one warning. |
-| `src/runtime/terminal-sweep.ts` | Removal of this parent's own finished hc terminals at `session_start`: `pi-hc-parent` label filter, finished-only, unfinished-record protection, bounded batch, contained errors. `lifecycle.ts` removes the same terminals on shutdown. |
+| `src/runtime/terminal-sweep.ts` | Removal of this parent's own finished hc terminals at `session_start`: `interactive-subagents-parent` label filter, finished-only, unfinished-record protection, bounded batch, contained errors. `lifecycle.ts` removes the same terminals on shutdown. |
 | `test/unit` | Pure modules, fakes, security checks. |
 | `test/contract` | Pinned `hc schema` contract and minimum-version guard. |
 | `test/integration` | Isolated real `hc` cores with fake or real children; the harness stops cores on exit/interrupt and prunes abandoned `hcit-*` roots. |
@@ -74,7 +75,7 @@ them at the developer's default core.
    its scheduler slot until it settles or exits, even when a sync wait returned
    `timeout` or `blocked`.
 5. **Fail closed.** With no core endpoint (no `HC_TERMINAL_SOCKET` and no configured
-   `hc.socketPath`), with an old core, or without a resolvable pi, no tools are
+   `herdrCore.socketPath`), with an old core, or without a resolvable pi, no tools are
    registered. A provider/adapter throw is contained and marks the run failed.
 6. **Privacy.** Events, `run.json`, and persistence entries carry IDs, state, paths, and
    usage — never task text, result text, environment variables, or provider keys.
@@ -96,7 +97,7 @@ them at the developer's default core.
 
 - **Direct JSON-RPC** to `HC_TERMINAL_SOCKET` instead of shelling out to `hc`; one
   request per connection with bounded in-flight requests. When the parent runs outside
-  `hc`, the endpoint comes from `hc.socketPath` / `PI_HC_SUBAGENTS_SOCKET`; inside `hc`
+  `hc`, the endpoint comes from `herdrCore.socketPath` / `PI_INTERACTIVE_SUBAGENTS_SOCKET`; inside `hc`
   the environment always wins.
 - **Settle hints are advisory.** A child's `settled` pipe frame only shortens a waiter's
   sleep; `terminal.get` plus the state machine stay authoritative, `pollIntervalMs`
@@ -106,9 +107,12 @@ them at the developer's default core.
   (`childId:turn:result:<settledAt>`), not per `hc` turn, so a follow-up settle is
   delivered and a replay of one publish is not (SPEC §16.2).
 - **External parent mode.** Without `HC_TERMINAL_ID`, children are parented to
-  `hc.parentTerminal` / `PI_HC_SUBAGENTS_PARENT_TERMINAL` when set, else started with
+  `herdrCore.parentTerminal` / `PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL` when set, else started with
   `no_parent: true` (root terminals). The extension still kills owned children on
   shutdown; parentless children are not tied to the parent by hc.
+- **Public names.** Use `planing` and `/interactive-subagents`. Do not register `hc_plan`
+  or `/hc-subagents` as aliases. Restore plans on reload/resume from both legacy `hc_plan`
+  and current `planing` results.
 - **Child entry (`child.ts`) only for M3+ pipes.** PTY sends remain a test-only fallback
   and are never a public follow-up path.
 - **Child model default.** A child uses the parent's current model and thinking level
@@ -116,9 +120,12 @@ them at the developer's default core.
   them. Ambient pi defaults are never used for a child, because they can point at a
   different provider and fail on the first turn.
 - **Provider boundary.** The service selects the first matching `SubagentProvider`
-  (`backend` omitted/`hc-local` → `HcLocalProvider`). `startBackgroundRun` has a
+  (`backend` omitted/`herdr-core` → `HerdrCoreProvider`). `startBackgroundRun` has a
   `prepared` path so the local provider validates through `ProviderHost` and then starts
-  without double-acquiring a scheduler slot.
+  without double-acquiring a scheduler slot. Both the tool and service paths use
+  the internal `TerminalBackend` for terminal I/O. Pi child files, state, scheduling,
+  follow-up delivery, and results stay above that port. Backend registration via
+  the existing service API is unchanged; this port is not a new public API.
 - **Result adapters.** Custom `ResultAdapter`s run before `PiSessionResultAdapter`, which
   prefers `result.json` and otherwise parses the session JSONL. No screen fallback.
 - **Intertool v1** is an in-process symbol/event API. Additive changes stay in v1; a
@@ -133,7 +140,7 @@ them at the developer's default core.
 | New hc method/wire param | `src/core/core-client.ts`, `src/core/hc-types.ts`, `test/fixtures/hc-schema.json`, `test/contract/hc-schema.test.ts` |
 | New config key | `src/config/schema.ts`, `src/config/config.ts`, `test/unit/config.test.ts`, README |
 | Start-up terminal sweep | `src/runtime/terminal-sweep.ts`, `index.ts`, `test/unit/terminal-sweep.test.ts`, `test/integration/lifecycle.test.ts`, SPEC §13.6 |
-| External parent connection | `src/config/schema.ts` (`hc`), `src/runtime/prerequisites.ts`, `src/core/core-client.ts`, `src/child/child-command.ts`, `test/integration/external-parent.test.ts` |
+| External parent connection | `src/config/schema.ts` (`herdrCore`), `src/backend/herdr-prerequisites.ts`, `src/core/core-client.ts`, `src/child/child-command.ts`, `test/integration/external-parent.test.ts` |
 | Child launch contract | `src/child/child-command.ts`, `test/unit/child-command.test.ts` |
 | New result shape/state | `src/runtime/types.ts`, `src/runtime/state-machine.ts`, `src/runtime/finalize.ts`, fixtures/tests |
 | New provider | `src/intertool/adapters.ts` types, a provider implementation, service registration test |
@@ -141,7 +148,7 @@ them at the developer's default core.
 | Intertool API/event | `src/intertool/service.ts`, `src/intertool/events.ts`, SPEC §19, README, tests |
 | Settle-hint wake path | frame `src/child/pipe-protocol.ts` / `child.ts`, transport `src/child/pipe-transport.ts`, hub `src/runtime/settle-hints.ts`, gate `src/runtime/wake-gate.ts`, call sites (`src/runtime/async-monitor.ts`, `src/child/wait-child.ts`, `src/runtime/run-background.ts`, `src/runtime/run-ops.ts`), tests |
 | Tool schema/UX | `src/tools/**`, `src/ui/**`, tests |
-| Plan block / `hc_plan` | `src/runtime/plan-store.ts`, `src/tools/plan-tool.ts`, `src/ui/widget.ts` (`formatWidgetBlock`), `index.ts` (restore + wiring), `src/config/schema.ts` (`ui.plan`), SPEC §17.2, tests |
+| Plan block / `planing` | `src/runtime/plan-store.ts`, `src/tools/plan-tool.ts`, `src/ui/widget.ts` (`formatWidgetBlock`), `index.ts` (restore + wiring), `src/config/schema.ts` (`ui.plan`), SPEC §17.2, tests |
 | Result budget / handoff contract | `src/runtime/result-format.ts`, `src/child/child-prompt.ts`, SPEC §12.6, tests |
 | Summarizer budget/prompt/gates | `src/runtime/summarizer.ts`, `src/runtime/summarizer-gateway.ts` (`SUMMARIZER_INSTRUCTIONS`), `src/runtime/result-format.ts` (summarized note), `index.ts` (gateway wiring), `test/unit/summarizer.test.ts`, `test/unit/summarizer-gateway.test.ts`, `test/unit/finalize-summarizer.test.ts`, SPEC §12.7 |
 | Benchmark arm/metric | `bench/arms.ts`, `bench/metrics.ts`, `bench/types.ts`, `test/unit/bench-metrics.test.ts` |
@@ -160,7 +167,7 @@ them at the developer's default core.
   never leaves cores, holders, or temp dirs behind.
 - Do not use `hc server status` as a liveness probe: it starts a core when none is
   running. Check the socket, the recorded pid, or a JSON-RPC call instead.
-- Fake children are driven by `PI_HC_SUBAGENTS_TEST_CHILD` and must not require network
+- Fake children are driven by `PI_INTERACTIVE_SUBAGENTS_TEST_CHILD` and must not require network
   or model credentials. Live model tests are opt-in and skipped by default.
 - Never put real credentials or user task/result text into fixtures, labels, logs, or
   snapshots.

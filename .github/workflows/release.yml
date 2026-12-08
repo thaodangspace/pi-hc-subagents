@@ -10,10 +10,9 @@ name: release
 # merges publish nothing and never ask for an approval. The registry probe is its own job for exactly
 # that reason — the `npm-publish` environment (required reviewers) only gates a run that will publish.
 #
-# The package name is scoped (`@thaodangspace/pi-hc-subagents`) because the unscoped
-# `pi-hc-subagents` on npm belongs to another maintainer. Provenance and trusted publishing need a
-# public repository; `NPM_TOKEN` (write access to the `@thaodangspace` scope) is the fallback, and npm
-# 11 is what carries OIDC.
+# The package name is scoped (`@thaodangspace/pi-interactive-subagents`). Provenance and trusted
+# publishing need a public repository; `NPM_TOKEN` (write access to the `@thaodangspace` scope) is the
+# fallback, and npm 11 is what carries OIDC.
 on:
   push:
     branches: [main]
@@ -37,7 +36,7 @@ concurrency:
 jobs:
   resolve:
     name: Resolve release
-    if: github.repository == 'thaodangspace/pi-hc-subagents'
+    if: github.repository == 'thaodangspace/pi-interactive-subagents'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -62,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          package="@thaodangspace/pi-hc-subagents"
+          package="@thaodangspace/pi-interactive-subagents"
           version=$(node -p "require('./package.json').version")
           tag="v${version}"
 
@@ -134,7 +133,7 @@ jobs:
         if: steps.release.outputs.enabled != 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: echo "::notice::@thaodangspace/pi-hc-subagents@${VERSION} is already published; nothing to do"
+        run: echo "::notice::@thaodangspace/pi-interactive-subagents@${VERSION} is already published; nothing to do"
 
   publish:
     name: Publish to npm
@@ -216,7 +215,7 @@ jobs:
           echo "::error::id-token: NOT available and no NPM_TOKEN secret, so npm has no credential; the job needs id-token: write"
           exit 1
 
-      - name: Publish @thaodangspace/pi-hc-subagents
+      - name: Publish @thaodangspace/pi-interactive-subagents
         # A dry run still exercises the publish path for an already-live version (the step reports the
         # no-op), so it must not be skipped by the `published` probe.
         if: needs.resolve.outputs.published != 'true' || needs.resolve.outputs.dry_run == 'true'
@@ -227,7 +226,7 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          package="@thaodangspace/pi-hc-subagents"
+          package="@thaodangspace/pi-interactive-subagents"
           # Trusted publishing (OIDC) is the default: npm 11 exchanges the job's `id-token` for a
           # short-lived credential, so no long-lived secret has to exist. Setting NODE_AUTH_TOKEN to
           # an empty string is not the same as leaving it unset, so a missing secret must not export
@@ -263,7 +262,7 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          package="@thaodangspace/pi-hc-subagents"
+          package="@thaodangspace/pi-interactive-subagents"
           # Registry propagation can lag, and --prefer-online keeps npm from answering from the
           # packument cached earlier in this job. The window is 10 minutes because npm has answered
           # a publish minutes late before, and a short loop failed a release that had in fact shipped.
@@ -291,7 +290,7 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          package="@thaodangspace/pi-hc-subagents"
+          package="@thaodangspace/pi-interactive-subagents"
           mkdir -p dist
 
           # The asset can only come from the registry, so wait for its read side here too: a step

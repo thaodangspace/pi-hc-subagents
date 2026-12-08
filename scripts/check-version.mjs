@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /** The one name this repository publishes under. A rename must fail here, not on npm with a 403. */
-const EXPECTED_NAME = "@thaodangspace/pi-hc-subagents";
+const EXPECTED_NAME = "@thaodangspace/pi-interactive-subagents";
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CoreClient } from "../../src/core/core-client.ts";
-import { detectPrerequisites } from "../../src/runtime/prerequisites.ts";
+import { detectPrerequisites } from "../../src/backend/herdr-prerequisites.ts";
 import { FakeHcServer } from "../fixtures/fake-hc-server.ts";
 
 const READY_PI = { ok: true, invocation: ["pi"] };
@@ -48,7 +48,7 @@ test("missing hc environment selects setup mode", async () => {
 
 test("child mode never registers tools", async () => {
   const result = await detectPrerequisites({
-    env: baseEnv({ PI_HC_SUBAGENT: "1" }),
+    env: baseEnv({ PI_INTERACTIVE_SUBAGENT: "1" }),
     core: new CoreClient({ socketPath: null }),
     piInvocation: READY_PI,
   });

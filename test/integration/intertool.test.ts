@@ -30,7 +30,7 @@ async function createHarness(mode = "success"): Promise<Harness> {
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 30_000 }),
     "utf8",
   );
@@ -40,8 +40,8 @@ async function createHarness(mode = "success"): Promise<Harness> {
     parentSessionId: "it-intertool-parent",
     env: {
       ...isolated.env,
-      PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-      PI_HC_TEST_CHILD_MODE: mode,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: mode,
     },
     agentDir,
   });
@@ -102,7 +102,7 @@ test("intertool spawn/list/get/wait and events work end to end", { skip: !availa
     assert.equal(view.state, "starting");
     assert.equal(view.background, true);
     assert.equal(view.origin, "workflow");
-    assert.match(view.runDir ?? "", /hc-subagents\/runs\//);
+    assert.match(view.runDir ?? "", /interactive-subagents\/runs\//);
 
     const listed = await harness.service.list();
     assert.equal(listed.length, 1);
@@ -125,8 +125,8 @@ test("intertool spawn/list/get/wait and events work end to end", { skip: !availa
     assert.equal((settled as { resultPath?: string }).resultPath?.endsWith("result.json"), true);
     assert.equal(JSON.stringify(harness.events).includes("Fake child result"), false, "events never include result text");
 
-    assert.ok(harness.channels.some((entry) => entry.channel === "hc-subagents:child.spawned"));
-    assert.ok(harness.channels.some((entry) => entry.channel === "hc-subagents:child.settled"));
+    assert.ok(harness.channels.some((entry) => entry.channel === "interactive-subagents:child.spawned"));
+    assert.ok(harness.channels.some((entry) => entry.channel === "interactive-subagents:child.settled"));
   } finally {
     await harness.cleanup();
   }
@@ -177,7 +177,7 @@ test("cancel interrupts and kills a child, then emits removed", { skip: !availab
       true,
     );
     assert.equal(harness.events.at(-1)?.type, "removed");
-    const gone = await harness.session.runtime.core.tryGet(record?.terminal ?? "");
+    const gone = await harness.session.runtime.backend.tryGet(record?.terminal ?? "");
     assert.equal(gone, null);
   } finally {
     await harness.cleanup();
@@ -193,8 +193,8 @@ test("service install/remove and ready/shutdown signaling", { skip: !available }
     removeService(target);
     // The service itself stays usable through the harness reference.
     assert.equal(harness.service.version, 1);
-    assert.match(READY_EVENT, /^hc-subagents:/);
-    assert.match(SHUTDOWN_EVENT, /^hc-subagents:/);
+    assert.match(READY_EVENT, /^interactive-subagents:/);
+    assert.match(SHUTDOWN_EVENT, /^interactive-subagents:/);
   } finally {
     await harness.cleanup();
   }
@@ -264,7 +264,7 @@ test("an external helper extension can spawn, list, wait, and subscribe", { skip
         };
         const pi2 = { events: ready };
         helperExtension(pi2 as never);
-        handlers.get("hc-subagents:ready")?.({
+        handlers.get("interactive-subagents:ready")?.({
           version: 1,
           service: isolated.service,
           capabilities: isolated.service.capabilities,
@@ -298,7 +298,7 @@ test("cancel without force kills a blocked child when killOnAbort is enabled", {
     await harness.service.cancel(view.childId);
     const record = harness.session.registry.get(view.childId);
     assert.equal(record?.state, "cancelled");
-    assert.equal(await harness.session.runtime.core.tryGet(record?.terminal ?? ""), null);
+    assert.equal(await harness.session.runtime.backend.tryGet(record?.terminal ?? ""), null);
   } finally {
     await harness.cleanup();
   }

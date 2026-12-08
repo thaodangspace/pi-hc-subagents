@@ -9,8 +9,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { CoreClient } from "../core/core-client.ts";
-import type { TerminalRecord } from "../core/hc-types.ts";
+import type { TerminalBackend, TerminalSnapshot } from "../backend/terminal-backend.ts";
+import { canonicalProviderId } from "../intertool/provider-id.ts";
 import type { RunMetadata } from "../child/child-spawn.ts";
 import {
   type PersistedRunSummary,
@@ -22,7 +22,7 @@ import { coreStatusOf, type SubagentRecord, type TurnOutcome } from "./types.ts"
 export interface ReconcileOptions {
   registry: Registry;
   summaries: PersistedRunSummary[];
-  core: Pick<CoreClient, "tryGet">;
+  backend: Pick<TerminalBackend, "tryGet">;
   now?: () => Date;
 }
 
@@ -88,11 +88,12 @@ export function recordFromSummary(summary: PersistedRunSummary): SubagentRecord 
     labels: { ...summary.labels },
     background: summary.background,
     origin: summary.origin,
+    ...(summary.provider ? { provider: summary.provider } : {}),
     ...(summary.error ? { error: summary.error } : {}),
   };
 }
 
-function terminalIsFinished(terminal: TerminalRecord): boolean {
+function terminalIsFinished(terminal: TerminalSnapshot): boolean {
   return terminal.state === "finished";
 }
 
@@ -108,9 +109,9 @@ export async function reconcileRecord(
   const now = options.now?.() ?? new Date();
   let record = recordFromSummary(summary);
 
-  let terminal: TerminalRecord | null = null;
+  let terminal: TerminalSnapshot | null = null;
   try {
-    terminal = await options.core.tryGet(summary.terminal);
+    terminal = await options.backend.tryGet(summary.terminal);
   } catch {
     terminal = null;
   }
@@ -287,6 +288,7 @@ export function runMetadataToSummary(metadata: RunMetadata): PersistedRunSummary
     state: (metadata.state as PersistedRunSummary["state"]) ?? "starting",
     background: metadata.background === true,
     origin: metadata.origin,
+    provider: metadata.provider ? canonicalProviderId(metadata.provider) : undefined,
     turn: metadata.turn ?? 0,
     createdAt: metadata.createdAt,
     updatedAt: metadata.updatedAt,

@@ -7,7 +7,7 @@
  */
 import path from "node:path";
 
-import type { TerminalRecord } from "../core/hc-types.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
 import { stripControlCharacters } from "../core/jsonl.ts";
 import { updateRunMetadataFile } from "../child/child-spawn.ts";
 import type { ParsedSessionFile } from "../child/session-read.ts";
@@ -85,7 +85,7 @@ export function recordDetails(
 
 export async function readScreenTail(session: ToolSession, terminal: string): Promise<string> {
   try {
-    const read = await session.runtime.core.read(terminal, 40);
+    const read = await session.runtime.backend.read(terminal, 40);
     return truncateForModel(stripControlCharacters(read.text), { maxBytes: 4000, maxLines: 40 }).text;
   } catch {
     return "";
@@ -95,7 +95,7 @@ export async function readScreenTail(session: ToolSession, terminal: string): Pr
 export interface FinalizeOptions {
   session: ToolSession;
   record: SubagentRecord;
-  terminal: TerminalRecord;
+  terminal: TerminalSnapshot;
   parsed: ParsedSessionFile | null;
   turnStartedAtMs: number;
   resultFile: string;

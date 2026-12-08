@@ -40,7 +40,7 @@ function parentlessEnv(isolated: Awaited<ReturnType<typeof startIsolatedHc>>): N
   const env: NodeJS.ProcessEnv = { ...isolated.env };
   delete env.HC_TERMINAL_ID;
   delete env.HC_TERMINAL_SOCKET;
-  env.PI_HC_SUBAGENTS_SOCKET = isolated.socketPath;
+  env.PI_INTERACTIVE_SUBAGENTS_SOCKET = isolated.socketPath;
   return env;
 }
 
@@ -60,7 +60,7 @@ test("outside hc with a socket, plan and spawn create a root child", { skip: !av
     assert.equal(runtime.available, true);
     assert.equal(runtime.mode, "ready");
     assert.equal(runtime.parentTerminalId, null);
-    assert.equal(runtime.core.socketPath, isolated.socketPath);
+    assert.equal(runtime.terminalEndpoint, isolated.socketPath);
 
     const paths = createRunPaths({
       agentName: "reviewer",
@@ -77,16 +77,14 @@ test("outside hc with a socket, plan and spawn create a root child", { skip: !av
       parentTerminalId: runtime.parentTerminalId,
       parentSessionId: PARENT_SESSION,
       trust: { projectTrusted: false, parentCwd: isolated.root },
-      env: { ...env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: "success" },
+      env: { ...env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "success" },
     });
     assert.equal(plan.parent, null);
-    assert.equal(plan.caller, null);
-    assert.equal(plan.noParent, true);
 
-    const spawned = await spawnChild(isolated.core, plan);
+    const spawned = await spawnChild(isolated.backend, plan);
     assert.equal(spawned.terminal.parent, null);
     assert.equal(spawned.terminal.notify, false);
-    assert.equal(spawned.terminal.labels["pi-hc-parent"], PARENT_SESSION);
+    assert.equal(spawned.terminal.labels["interactive-subagents-parent"], PARENT_SESSION);
 
     const raw = JSON.parse((await isolated.hc(["get", spawned.terminal.address])).stdout) as {
       parent?: string | null;
@@ -111,8 +109,8 @@ test("outside hc with a configured anchor, children are parented to it", { skip:
   try {
     assert.ok(anchor, "isolated hc should have a parent terminal");
     await writeFile(
-      path.join(agentDir, "hc-subagents.json"),
-      JSON.stringify({ hc: { socketPath: isolated.socketPath, parentTerminal: anchor } }),
+      path.join(agentDir, "interactive-subagents.json"),
+      JSON.stringify({ herdrCore: { socketPath: isolated.socketPath, parentTerminal: anchor } }),
       "utf8",
     );
     const env: NodeJS.ProcessEnv = { ...isolated.env };
@@ -145,12 +143,11 @@ test("outside hc with a configured anchor, children are parented to it", { skip:
       parentTerminalId: runtime.parentTerminalId,
       parentSessionId: PARENT_SESSION,
       trust: { projectTrusted: false, parentCwd: isolated.root },
-      env: { ...env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: "success" },
+      env: { ...env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "success" },
     });
     assert.equal(plan.parent, anchor);
-    assert.equal(plan.noParent, false);
 
-    const spawned = await spawnChild(isolated.core, plan);
+    const spawned = await spawnChild(isolated.backend, plan);
     assert.equal(spawned.terminal.parent, anchor);
 
     const metadata = JSON.parse(await readFile(paths.runFile, "utf8")) as { parentTerminalId: string };
@@ -161,23 +158,23 @@ test("outside hc with a configured anchor, children are parented to it", { skip:
   }
 });
 
-test("outside hc, session_start registers both tools from the configured socket", { skip: !available }, async () => {
+test("outside hc, session_start registers the existing tools from the configured socket", { skip: !available }, async () => {
   const isolated = await startIsolatedHc({ createParent: false });
   const agentDir = await mkdtemp(path.join("/tmp", "hc-ext-"));
   const saved = {
     terminalId: process.env.HC_TERMINAL_ID,
     socket: process.env.HC_TERMINAL_SOCKET,
-    configuredSocket: process.env.PI_HC_SUBAGENTS_SOCKET,
-    configuredParent: process.env.PI_HC_SUBAGENTS_PARENT_TERMINAL,
+    configuredSocket: process.env.PI_INTERACTIVE_SUBAGENTS_SOCKET,
+    configuredParent: process.env.PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL,
     agentDir: process.env.PI_CODING_AGENT_DIR,
-    subagent: process.env.PI_HC_SUBAGENT,
+    subagent: process.env.PI_INTERACTIVE_SUBAGENT,
   };
   try {
     delete process.env.HC_TERMINAL_ID;
     delete process.env.HC_TERMINAL_SOCKET;
-    delete process.env.PI_HC_SUBAGENTS_PARENT_TERMINAL;
-    delete process.env.PI_HC_SUBAGENT;
-    process.env.PI_HC_SUBAGENTS_SOCKET = isolated.socketPath;
+    delete process.env.PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL;
+    delete process.env.PI_INTERACTIVE_SUBAGENT;
+    process.env.PI_INTERACTIVE_SUBAGENTS_SOCKET = isolated.socketPath;
     process.env.PI_CODING_AGENT_DIR = agentDir;
 
     const handlers = new Map<string, (...args: any[]) => any>();
@@ -203,20 +200,20 @@ test("outside hc, session_start registers both tools from the configured socket"
       hasUI: false,
       ui: { notify: (message: string) => notifications.push(message) },
       isProjectTrusted: () => false,
-      sessionManager: { getSessionId: () => PARENT_SESSION, getEntries: () => [] },
+      sessionManager: { getSessionId: () => PARENT_SESSION, getEntries: () => [], getBranch: () => [] },
     };
     await handlers.get("session_start")?.({ type: "session_start" }, ctx);
-    assert.deepEqual(tools.sort(), ["hc_subagent", "hc_subagent_control"]);
+    assert.deepEqual(tools.sort(), ["interactive_subagent", "interactive_subagent_control", "planing"]);
     assert.deepEqual(notifications, []);
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, ctx);
   } finally {
     for (const [key, value] of [
       ["HC_TERMINAL_ID", saved.terminalId],
       ["HC_TERMINAL_SOCKET", saved.socket],
-      ["PI_HC_SUBAGENTS_SOCKET", saved.configuredSocket],
-      ["PI_HC_SUBAGENTS_PARENT_TERMINAL", saved.configuredParent],
+      ["PI_INTERACTIVE_SUBAGENTS_SOCKET", saved.configuredSocket],
+      ["PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL", saved.configuredParent],
       ["PI_CODING_AGENT_DIR", saved.agentDir],
-      ["PI_HC_SUBAGENT", saved.subagent],
+      ["PI_INTERACTIVE_SUBAGENT", saved.subagent],
     ] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -226,12 +223,12 @@ test("outside hc, session_start registers both tools from the configured socket"
   }
 });
 
-test("outside hc, hc_subagent waits for a parentless fake child", { skip: !available }, async () => {
+test("outside hc, interactive_subagent waits for a parentless fake child", { skip: !available }, async () => {
   const isolated = await startIsolatedHc({ createParent: false });
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 30_000 }),
     "utf8",
   );
@@ -241,7 +238,7 @@ test("outside hc, hc_subagent waits for a parentless fake child", { skip: !avail
       cwd: isolated.root,
       trusted: true,
       parentSessionId: PARENT_SESSION,
-      env: { ...env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: "success" },
+      env: { ...env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "success" },
       agentDir,
     });
     assert.equal(runtime.available, true);
@@ -282,8 +279,8 @@ test("outside hc, a vanished anchor reports not_found with a hint", { skip: !ava
   const anchor = "t999999";
   try {
     await writeFile(
-      path.join(agentDir, "hc-subagents.json"),
-      JSON.stringify({ hc: { socketPath: isolated.socketPath, parentTerminal: anchor } }),
+      path.join(agentDir, "interactive-subagents.json"),
+      JSON.stringify({ herdrCore: { socketPath: isolated.socketPath, parentTerminal: anchor } }),
       "utf8",
     );
     const env: NodeJS.ProcessEnv = { ...isolated.env };
@@ -313,16 +310,16 @@ test("outside hc, a vanished anchor reports not_found with a hint", { skip: !ava
       parentTerminalId: anchor,
       parentSessionId: PARENT_SESSION,
       trust: { projectTrusted: false, parentCwd: isolated.root },
-      env: { ...env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: "success" },
+      env: { ...env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "success" },
     });
     await assert.rejects(
-      () => spawnChild(isolated.core, plan),
+      () => spawnChild(isolated.backend, plan),
       (error: unknown) =>
         error instanceof Error &&
         "code" in error &&
         (error as { code: string }).code === "not_found" &&
         /parent terminal t999999 does not exist/.test(error.message) &&
-        /hc\.parentTerminal/.test((error as { hint?: string }).hint ?? ""),
+        /herdrCore\.parentTerminal/.test((error as { hint?: string }).hint ?? ""),
     );
   } finally {
     await rm(agentDir, { recursive: true, force: true });

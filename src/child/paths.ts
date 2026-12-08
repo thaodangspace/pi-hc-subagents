@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { resolveAgentDir } from "../config/config.ts";
+import { LEGACY_RUNS_ROOT_ENV, RUNS_ROOT_ENV } from "../config/env.ts";
 
 export interface RunPaths {
   runId: string;
@@ -21,9 +22,14 @@ export interface RunPaths {
   runFile: string;
 }
 
+/** Canonical run root directory name under the pi agent dir. */
+export const RUNS_DIR_NAME = "interactive-subagents";
+/** Pre-rebrand run root; read for resume only, never written. */
+export const LEGACY_RUNS_DIR_NAME = "hc-subagents";
+
 export interface CreateRunPathsOptions {
   agentName: string;
-  /** pi agent dir; run directories live under <agentDir>/hc-subagents/runs. */
+  /** pi agent dir; run directories live under <agentDir>/interactive-subagents/runs. */
   agentDir?: string;
   /** Explicit run root; wins over agentDir. Used by tests. */
   runsRoot?: string;
@@ -56,8 +62,15 @@ export function compactTimestamp(now: Date, suffix: string): string {
 export function runsRootFor(options: { agentDir?: string; runsRoot?: string; env?: NodeJS.ProcessEnv }): string {
   if (options.runsRoot) return path.resolve(options.runsRoot);
   const env = options.env ?? process.env;
-  if (env.PI_HC_SUBAGENTS_RUNS_ROOT) return path.resolve(env.PI_HC_SUBAGENTS_RUNS_ROOT);
-  return path.join(options.agentDir ?? resolveAgentDir(env), "hc-subagents", "runs");
+  const override = env[RUNS_ROOT_ENV] ?? env[LEGACY_RUNS_ROOT_ENV];
+  if (override) return path.resolve(override);
+  return path.join(options.agentDir ?? resolveAgentDir(env), RUNS_DIR_NAME, "runs");
+}
+
+/** Where pre-rebrand runs live; reconciled for resume, never written. */
+export function legacyRunsRootFor(options: { agentDir?: string; env?: NodeJS.ProcessEnv } = {}): string {
+  const env = options.env ?? process.env;
+  return path.join(options.agentDir ?? resolveAgentDir(env), LEGACY_RUNS_DIR_NAME, "runs");
 }
 
 export function createRunPaths(options: CreateRunPathsOptions): RunPaths {
@@ -68,9 +81,9 @@ export function createRunPaths(options: CreateRunPathsOptions): RunPaths {
   const childId = options.childId ?? randomUUID();
   const agentSlug = slugifyAgentName(options.agentName);
   const shortHex = suffix(2);
-  const maxAgentForTerminal = 32 - "hc-".length - 1 - shortHex.length;
+  const maxAgentForTerminal = 32 - "ia-".length - 1 - shortHex.length;
   const terminalSlug = agentSlug.slice(0, Math.max(1, maxAgentForTerminal)).replace(/-$/, "");
-  const terminalName = `hc-${terminalSlug}-${shortHex}`;
+  const terminalName = `ia-${terminalSlug}-${shortHex}`;
   const slug = `${agentSlug.slice(0, 40)}-${shortHex}`;
   const runDir = path.join(runsRootFor(options), runId);
   const sessionDir = path.join(runDir, "sessions");
@@ -98,13 +111,13 @@ export function sanitizeTerminalName(name: string): string {
     .replace(/[^a-z0-9\-_.]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^[-_.]+|[-_.]+$/g, "");
-  return (cleaned || "hc-child").slice(0, 32);
+  return (cleaned || "ia-child").slice(0, 32);
 }
 
 /** Session display name: printable, bounded. */
 export function sanitizeSessionName(name: string): string {
   const cleaned = name.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
-  return (cleaned || "pi-hc-subagent").slice(0, 80);
+  return (cleaned || "interactive-subagent").slice(0, 80);
 }
 
 export function sessionFileFor(sessionDir: string, childId: string): string {

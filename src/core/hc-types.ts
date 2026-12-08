@@ -5,7 +5,7 @@
  * decoder. Decoders are deliberately tolerant about unknown fields and strict
  * about fields the extension relies on.
  */
-import { HcSubagentError } from "./error.ts";
+import { InteractiveSubagentError } from "./error.ts";
 
 export const HC_MIN_VERSION = "0.1.16";
 export const HC_TESTED_VERSION = "0.1.21";
@@ -173,8 +173,8 @@ export interface HcLabelParams {
   labels: Record<string, string | null>;
 }
 
-function protocolError(message: string, data?: unknown): HcSubagentError {
-  return new HcSubagentError("protocol", message, data === undefined ? {} : { data });
+function protocolError(message: string, data?: unknown): InteractiveSubagentError {
+  return new InteractiveSubagentError("protocol", message, data === undefined ? {} : { data });
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {

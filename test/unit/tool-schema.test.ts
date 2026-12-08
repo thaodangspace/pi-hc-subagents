@@ -13,13 +13,14 @@ interface VerbositySchema {
 
 interface ToolDefinition {
   name: string;
+  promptGuidelines?: string[];
   parameters: {
     properties: Record<string, VerbositySchema>;
     required?: string[];
   };
 }
 
-/** Register both tools against a stub pi and keep their definitions. */
+/** Register the tools against a stub pi and keep their definitions. */
 function toolDefinitions(): Map<string, ToolDefinition> {
   const definitions = new Map<string, ToolDefinition>();
   const pi = {
@@ -35,9 +36,9 @@ function toolDefinitions(): Map<string, ToolDefinition> {
 
 const definitions = toolDefinitions();
 
-test("hc_subagent exposes verbosity as an optional summary|full enum", () => {
-  const definition = definitions.get("hc_subagent");
-  assert.ok(definition, "hc_subagent is registered");
+test("interactive_subagent exposes verbosity as an optional summary|full enum", () => {
+  const definition = definitions.get("interactive_subagent");
+  assert.ok(definition, "interactive_subagent is registered");
   const verbosity = definition.parameters.properties.verbosity;
   assert.ok(verbosity, "verbosity is part of the schema");
   assert.equal(verbosity.type, "string");
@@ -47,9 +48,9 @@ test("hc_subagent exposes verbosity as an optional summary|full enum", () => {
   assert.match(verbosity.description ?? "", /full \(up to 50 KiB\)/);
 });
 
-test("hc_subagent_control exposes the same verbosity enum and documents the ignored actions", () => {
-  const definition = definitions.get("hc_subagent_control");
-  assert.ok(definition, "hc_subagent_control is registered");
+test("interactive_subagent_control exposes the same verbosity enum and documents the ignored actions", () => {
+  const definition = definitions.get("interactive_subagent_control");
+  assert.ok(definition, "interactive_subagent_control is registered");
   const verbosity = definition.parameters.properties.verbosity;
   assert.ok(verbosity, "verbosity is part of the schema");
   assert.equal(verbosity.type, "string");
@@ -60,9 +61,9 @@ test("hc_subagent_control exposes the same verbosity enum and documents the igno
   assert.match(description, /Ignored by list, output, attach, interrupt, kill, and send/);
 });
 
-test("hc_plan exposes only items with a title and a three-value status", () => {
-  const definition = definitions.get("hc_plan");
-  assert.ok(definition, "hc_plan is registered");
+test("planing exposes only items with a title and a three-value status", () => {
+  const definition = definitions.get("planing");
+  assert.ok(definition, "planing is registered");
   assert.deepEqual(Object.keys(definition.parameters.properties), ["items"]);
   assert.deepEqual(definition.parameters.required, ["items"]);
   const items = definition.parameters.properties.items as unknown as {
@@ -80,5 +81,14 @@ test("hc_plan exposes only items with a title and a three-value status", () => {
 });
 
 test("the extension registers exactly the documented tools", () => {
-  assert.deepEqual([...definitions.keys()].sort(), ["hc_plan", "hc_subagent", "hc_subagent_control"]);
+  assert.deepEqual([...definitions.keys()].sort(), ["interactive_subagent", "interactive_subagent_control", "planing"]);
+});
+
+test("subagent tool guidelines point to the registered names, not the legacy names", () => {
+  const spawn = definitions.get("interactive_subagent")?.promptGuidelines?.join("\n") ?? "";
+  const control = definitions.get("interactive_subagent_control")?.promptGuidelines?.join("\n") ?? "";
+  assert.match(spawn, /\binteractive_subagent\b/);
+  assert.match(spawn, /\binteractive_subagent_control\b/);
+  assert.match(control, /\binteractive_subagent_control\b/);
+  assert.doesNotMatch(`${spawn}\n${control}`, /\bhc_subagent(?:_control)?\b/);
 });

@@ -41,7 +41,7 @@ async function createSession(
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, ...options.config }),
     "utf8",
   );
@@ -51,8 +51,8 @@ async function createSession(
     parentSessionId,
     env: {
       ...isolated.env,
-      PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-      PI_HC_TEST_CHILD_MODE: options.mode ?? "silent",
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: options.mode ?? "silent",
     },
     agentDir,
   });
@@ -83,7 +83,7 @@ async function spawnSilentChild(session: ToolSession, suffix: string): Promise<R
     trust: { projectTrusted: true, parentCwd: isolatedRoot },
     env: session.runtime.env,
   });
-  const spawned = await spawnChild(session.runtime.core, plan);
+  const spawned = await spawnChild(session.runtime.backend, plan);
   return session.registry.create(
     createSubagentRecord(plan, spawned.terminal, {
       parentSessionId: session.runtime.parentSessionId,
@@ -204,7 +204,7 @@ test("the start-up sweep removes only this parent's finished terminals", { skip:
     }
 
     const result = await sweepFinishedTerminals({
-      core: isolated.core,
+      backend: isolated.backend,
       parentSessionId: session.runtime.parentSessionId,
       protectedTerminals: [protectedTerminal.terminal],
     });
@@ -234,7 +234,7 @@ test("cancel closes the child's settle-hint subscription and closeAll empties th
     const hub = new SettleHintHub();
     const session = await createSession(isolated, "it-settle-cancel", { mode: "pipe", settleHints: hub });
     const child = await spawnSilentChild(session, "6");
-    assert.match(child.pipeName ?? "", /^pi-hc-[a-f0-9]{16}-/);
+    assert.match(child.pipeName ?? "", /^pi-ia-[a-f0-9]{16}-/);
 
     assert.equal(hub.start(child.childId, child.pipeName as string), true);
     await waitForClosedEpisodes(hub, child.childId);

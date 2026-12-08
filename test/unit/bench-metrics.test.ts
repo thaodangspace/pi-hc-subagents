@@ -296,7 +296,7 @@ test("arm builders keep fairness flags and never build a shell line", () => {
   assert.equal(subagent.argv[subagent.argv.indexOf("-e") + 1], "/repo/index.ts");
   assert.equal(subagent.argv[subagent.argv.indexOf("--tools") + 1], SUBAGENT_TOOLS.join(","));
   assert.equal(subagent.argv[subagent.argv.indexOf("--append-system-prompt") + 1], ORCHESTRATOR_PROMPT);
-  assert.ok(subagent.prompt.includes("hc_subagent"));
+  assert.ok(subagent.prompt.includes("interactive_subagent"));
   assert.ok(subagent.prompt.includes("model: test/model"), "the child model must be pinned in the tool call");
   assert.ok(!subagent.argv.includes("read,grep"), "the parent must not keep the child's read tools");
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  HcSubagentsWidget,
+  InteractiveSubagentsWidget,
   MAX_TOTAL_LINES,
   STATUS_KEY,
   STATUS_MAX_CHARS,
@@ -13,7 +13,7 @@ import {
   type WidgetRecordLike,
 } from "../../src/ui/widget.ts";
 import { ASYNC_MESSAGE_TYPE } from "../../src/runtime/notifier.ts";
-import { TITLE_MAX_CHARS, registerHcSubagentsRenderers } from "../../src/ui/renderers.ts";
+import { TITLE_MAX_CHARS, registerInteractiveSubagentsRenderers } from "../../src/ui/renderers.ts";
 
 const NOW = Date.parse("2026-11-20T12:10:00.000Z");
 
@@ -76,7 +76,7 @@ test("widget sets and clears footer status and widget lines", () => {
       widgets.push(content);
     },
   };
-  const widget = new HcSubagentsWidget(ui, { now: () => NOW, debounceMs: 0 });
+  const widget = new InteractiveSubagentsWidget(ui, { now: () => NOW, debounceMs: 0 });
   widget.refresh([record()]);
   assert.equal(statuses.at(-1), "↳ reviewer 2m");
   assert.match(widgets.at(-1)?.[0] ?? "", /reviewer/);
@@ -139,7 +139,7 @@ test("off mode never writes a status", () => {
   assert.equal(formatStatus([record()], { mode: "off", now: NOW }), undefined);
 
   const statuses: Array<string | undefined> = [];
-  const widget = new HcSubagentsWidget(
+  const widget = new InteractiveSubagentsWidget(
     {
       setStatus(_key: string, text: string | undefined) {
         statuses.push(text);
@@ -199,7 +199,7 @@ test("plan lines are truncated to the terminal width like child lines", () => {
 
 test("setPlan renders the block and clear removes it", () => {
   const rendered: Array<string[] | undefined> = [];
-  const widget = new HcSubagentsWidget(
+  const widget = new InteractiveSubagentsWidget(
     {
       setStatus() {},
       setWidget(key: string, content: string[] | undefined) {
@@ -247,16 +247,17 @@ const THEME = {
 };
 
 function resultRenderer(): Renderer {
-  let registered: Renderer | undefined;
+  const registered = new Map<string, Renderer>();
   const pi = {
     registerMessageRenderer(customType: string, renderer: Renderer) {
-      assert.equal(customType, ASYNC_MESSAGE_TYPE);
-      registered = renderer;
+      registered.set(customType, renderer);
     },
   };
-  registerHcSubagentsRenderers(pi as never);
-  assert.ok(registered, "the result message renderer is registered");
-  return registered;
+  registerInteractiveSubagentsRenderers(pi as never);
+  const renderer = registered.get(ASYNC_MESSAGE_TYPE);
+  assert.ok(renderer, "the result message renderer is registered");
+  assert.equal(registered.get("hc-subagent-result"), renderer, "older notifications still render");
+  return renderer;
 }
 
 function cardTitle(render: Renderer, details: unknown, width = 100): string {
@@ -274,7 +275,7 @@ function cardTitle(render: Renderer, details: unknown, width = 100): string {
   const title = component
     .render(width)
     .map((line) => line.trim())
-    .find((line) => line.startsWith("[hc-subagents]"));
+    .find((line) => line.startsWith("[interactive-subagents]"));
   assert.ok(title, "the card renders a title line");
   return title;
 }
@@ -287,14 +288,14 @@ test("the result card title shows the status word instead of the raw outcome", (
     status: "completed",
     terminal: "t12",
   });
-  assert.match(title, /^\[hc-subagents\] reviewer completed$/);
+  assert.match(title, /^\[interactive-subagents\] reviewer completed$/);
   assert.equal(title.includes("stop"), false);
   assert.ok(title.length <= 80, `title is ${title.length} chars`);
 });
 
 test("the result card title falls back to the outcome word and stays bounded", () => {
   const fallback = cardTitle(resultRenderer(), { agent: "reviewer", state: "failed", outcome: "timeout" });
-  assert.equal(fallback, "[hc-subagents] reviewer failed (timeout)");
+  assert.equal(fallback, "[interactive-subagents] reviewer failed (timeout)");
 
   const long = cardTitle(resultRenderer(), {
     agent: "an-extremely-long-agent-name-that-would-overflow-any-card-title",

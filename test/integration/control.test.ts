@@ -47,7 +47,7 @@ async function createHarness(): Promise<Harness> {
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 15_000 }),
     "utf8",
   );
@@ -55,7 +55,7 @@ async function createHarness(): Promise<Harness> {
     cwd: isolated.root,
     trusted: true,
     parentSessionId: "it-control-parent",
-    env: { ...isolated.env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild },
+    env: { ...isolated.env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild },
     agentDir,
   });
   const session: ToolSession = {
@@ -85,9 +85,9 @@ async function createHarness(): Promise<Harness> {
       parentTerminalId: isolated.parentTerminal?.address ?? "t1",
       parentSessionId: "it-control-parent",
       trust: { projectTrusted: true, parentCwd: isolated.root },
-      env: { ...isolated.env, PI_HC_SUBAGENTS_TEST_CHILD: fakeChild, PI_HC_TEST_CHILD_MODE: mode },
+      env: { ...isolated.env, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild, PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: mode },
     });
-    const spawned = await spawnChild(isolated.core, plan);
+    const spawned = await spawnChild(isolated.backend, plan);
     return session.registry.create(
       createSubagentRecord(plan, spawned.terminal, {
         parentSessionId: "it-control-parent",

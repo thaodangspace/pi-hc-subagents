@@ -13,7 +13,7 @@ import type { ExtensionRuntime } from "../../src/runtime/runtime.ts";
 import { SettleHintHub } from "../../src/runtime/settle-hints.ts";
 import type { SubagentRecord } from "../../src/runtime/types.ts";
 import type { ToolSession } from "../../src/tools/session.ts";
-import { registerHcSubagentsCommand } from "../../src/ui/command.ts";
+import { registerInteractiveSubagentsCommand } from "../../src/ui/command.ts";
 
 const SUMMARY_RE =
   /^settle hints: mode=(push|poll) hints=\d+ wakes=\d+ falseWakes=\d+ stale=\d+ dup=\d+ reconnects=\d+ degraded=(true|false)$/;
@@ -61,7 +61,7 @@ function record(overrides: Partial<SubagentRecord> = {}): SubagentRecord {
 function hubWithOpenEpisode(childId = "child-1", frameCount = 1): SettleHintHub {
   let emit: ((turn: number) => void) | undefined;
   const subscription = {
-    path: "/tmp/pi-hc-tests/fake.sock",
+    path: "/tmp/pi-ia-tests/fake.sock",
     state: "open" as NotificationSubscriptionState,
     reconnects: 0,
     lastError: null,
@@ -82,7 +82,7 @@ function hubWithOpenEpisode(childId = "child-1", frameCount = 1): SettleHintHub 
       return subscription;
     },
   });
-  hub.start(childId, `pi-hc-0123456789abcdef-${childId}`);
+  hub.start(childId, `pi-ia-0123456789abcdef-${childId}`);
   for (let turn = 1; turn <= frameCount; turn += 1) emit?.(turn);
   return hub;
 }
@@ -111,8 +111,8 @@ function harness(
       config,
       warnings: [],
       paths: {
-        global: "/tmp/agent/hc-subagents.json",
-        project: "/repo/.pi/hc-subagents.json",
+        global: "/tmp/agent/interactive-subagents.json",
+        project: "/repo/.pi/interactive-subagents.json",
         projectIgnored: false,
         globalExists: false,
         projectExists: true,
@@ -136,12 +136,13 @@ function harness(
       commands.set(name, definition as { handler: (args: string, ctx: unknown) => Promise<void> });
     },
   };
-  registerHcSubagentsCommand(pi as never, {
+  registerInteractiveSubagentsCommand(pi as never, {
     getSession: () => session,
     getRuntime: () => runtime,
     getPlan: () => options.plan ?? null,
   });
-  const command = commands.get("hc-subagents");
+  assert.deepEqual([...commands.keys()], ["interactive-subagents"]);
+  const command = commands.get("interactive-subagents");
   assert.ok(command, "the command is registered");
 
   const ctx = {
@@ -170,7 +171,13 @@ function summaryLine(notifications: Array<{ message: string }>): string {
   return line;
 }
 
-test("/hc-subagents config prints exactly one bounded settle hints line", async () => {
+test("/interactive-subagents shows the new name in its help text", async () => {
+  const harnessed = harness();
+  await harnessed.run("help");
+  assert.match(harnessed.notifications[0]?.message ?? "", /^Usage: \/interactive-subagents \[list\|plan\|/);
+});
+
+test("/interactive-subagents config prints exactly one bounded settle hints line", async () => {
   const harnessed = harness({ hub: hubWithOpenEpisode() });
   await harnessed.run("config");
 
@@ -191,7 +198,7 @@ test("/hc-subagents config prints exactly one bounded settle hints line", async 
   }
 });
 
-test("/hc-subagents config reports poll mode with wakeOnSettle disabled", async () => {
+test("/interactive-subagents config reports poll mode with wakeOnSettle disabled", async () => {
   const harnessed = harness({ wakeOnSettle: false, hub: hubWithOpenEpisode() });
   await harnessed.run("config");
 
@@ -201,7 +208,7 @@ test("/hc-subagents config reports poll mode with wakeOnSettle disabled", async 
   );
 });
 
-test("/hc-subagents config prints the zero line without a hub or children", async () => {
+test("/interactive-subagents config prints the zero line without a hub or children", async () => {
   const empty = harness({ hub: undefined });
   await empty.run("config");
   assert.equal(
@@ -217,7 +224,7 @@ test("/hc-subagents config prints the zero line without a hub or children", asyn
   );
 });
 
-test("/hc-subagents result prints the persisted summary the model saw", async () => {
+test("/interactive-subagents result prints the persisted summary the model saw", async () => {
   const root = await mkdtemp(path.join("/tmp", "hc-command-summary-"));
   const resultFile = path.join(root, "result.json");
   const summary = [
@@ -259,7 +266,7 @@ test("/hc-subagents result prints the persisted summary the model saw", async ()
   }
 });
 
-test("/hc-subagents plan prints every item, not the bounded block", async () => {
+test("/interactive-subagents plan prints every item, not the bounded block", async () => {
   const plan: Plan = {
     items: Array.from({ length: 12 }, (_, index) => ({
       title: `phase ${index + 1}`,
@@ -278,7 +285,7 @@ test("/hc-subagents plan prints every item, not the bounded block", async () => 
   assert.equal(message.includes("more"), false);
 });
 
-test("/hc-subagents plan reports an unset plan as info", async () => {
+test("/interactive-subagents plan reports an unset plan as info", async () => {
   for (const plan of [null, { items: [] }] as const) {
     const harnessed = harness({ plan });
     await harnessed.run("plan");
@@ -286,7 +293,7 @@ test("/hc-subagents plan reports an unset plan as info", async () => {
   }
 });
 
-test("/hc-subagents config reports ui.plan", async () => {
+test("/interactive-subagents config reports ui.plan", async () => {
   const harnessed = harness({ plan: null });
   await harnessed.run("config");
   assert.match(harnessed.notifications[0]?.message ?? "", /ui\.plan/);

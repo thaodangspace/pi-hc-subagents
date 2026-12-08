@@ -70,8 +70,8 @@ test(
     // A private tmp dir keeps the prune from touching a sibling test process's
     // live core.
     const tmpdir = await mkdtemp(path.join("/tmp", "hcp-live-"));
-    const previous = process.env.PI_HC_SUBAGENTS_TEST_TMPDIR;
-    process.env.PI_HC_SUBAGENTS_TEST_TMPDIR = tmpdir;
+    const previous = process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR;
+    process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR = tmpdir;
     let isolated: Awaited<ReturnType<typeof startIsolatedHc>> | null = null;
     try {
       isolated = await startIsolatedHc({ createParent: false });
@@ -94,8 +94,8 @@ test(
       }
     } finally {
       await isolated?.cleanup();
-      if (previous === undefined) delete process.env.PI_HC_SUBAGENTS_TEST_TMPDIR;
-      else process.env.PI_HC_SUBAGENTS_TEST_TMPDIR = previous;
+      if (previous === undefined) delete process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR;
+      else process.env.PI_INTERACTIVE_SUBAGENTS_TEST_TMPDIR = previous;
       await rm(tmpdir, { recursive: true, force: true });
     }
   },

@@ -1,5 +1,5 @@
 /**
- * `hc_plan` — the parent model's plan, declared for the TUI progress block.
+ * `planing` — the parent model's plan, declared for the TUI progress block.
  *
  * Adapter only: validate through `plan-store`, hand the normalized plan to the
  * host, and answer with a bounded one-line acknowledgement. The tool executes
@@ -13,6 +13,7 @@ import { Type, type Static } from "typebox";
 import {
   MAX_PLAN_ITEMS,
   MAX_PLAN_TITLE_CHARS,
+  PLAN_TOOL_NAME,
   type Plan,
   type PlanCounts,
   normalizePlan,
@@ -44,7 +45,7 @@ export const PLAN_PROMPT_SNIPPET =
   "Declare a multi-step plan so the TUI shows progress; this tool does not execute anything.";
 
 export const PLAN_PROMPT_GUIDELINES = [
-  "Call hc_plan once when you start a multi-step plan, then again on every status change; it drives a TUI block and nothing else.",
+  `Call ${PLAN_TOOL_NAME} once when you start a multi-step plan, then again on every status change; it drives a TUI block and nothing else.`,
   'Send the full list every time (replace, not patch); exactly one item is "working".',
   `Keep titles short (at most ${MAX_PLAN_TITLE_CHARS} chars) and the list at most ${MAX_PLAN_ITEMS} items; a plan with no working item is shown as idle.`,
 ];
@@ -69,7 +70,7 @@ const EMPTY_COUNTS: PlanCounts = { total: 0, done: 0, working: 0, todo: 0 };
 
 function failure(message: string): AgentToolResult<PlanToolDetails> {
   return {
-    content: [{ type: "text", text: `[hc_plan failed]\n${message}` }],
+    content: [{ type: "text", text: `[${PLAN_TOOL_NAME} failed]\n${message}` }],
     details: { counts: EMPTY_COUNTS, error: message },
     isError: true,
   };
@@ -81,9 +82,9 @@ export function registerPlanTool(
   options: PlanToolOptions = {},
 ): void {
   pi.registerTool({
-    name: "hc_plan",
+    name: PLAN_TOOL_NAME,
     ...(options.exposure === "model-only" ? { exposure: "model-only" as const } : {}),
-    label: "HC Plan",
+    label: "Plan",
     description:
       "Set or replace the plan shown above the editor: a bounded task list with a status per item. " +
       "It only records progress for the user; it spawns no subagent and changes no files.",
@@ -93,7 +94,7 @@ export function registerPlanTool(
     async execute(_toolCallId: string, params: PlanParamsType): Promise<AgentToolResult<PlanToolDetails>> {
       const host = getHost();
       if (!host) {
-        return failure("hc-subagents is not ready. Retry after /reload.");
+        return failure("interactive-subagents is not ready. Retry after /reload.");
       }
       const normalized = normalizePlan(params.items);
       if ("error" in normalized) return failure(normalized.error);

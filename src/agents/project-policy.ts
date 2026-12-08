@@ -8,7 +8,7 @@
  * prompting.
  */
 import type { AgentDefinition } from "./agents.ts";
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 
 export interface ProjectAgentPolicy {
   trusted: boolean;
@@ -21,13 +21,13 @@ export interface ProjectAgentPolicy {
 export async function authorizeProjectAgent(agent: AgentDefinition, policy: ProjectAgentPolicy): Promise<void> {
   if (agent.source !== "project") return;
   if (!policy.trusted) {
-    throw new HcSubagentError("project_agent_not_trusted", `project agent ${agent.name} requires a trusted project`, {
+    throw new InteractiveSubagentError("project_agent_not_trusted", `project agent ${agent.name} requires a trusted project`, {
       hint: "trust this project in pi before using project-local agents",
     });
   }
   if (policy.allowWithoutPrompt) return;
   if (!policy.hasUI || !policy.confirm) {
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "project_agent_not_trusted",
       `project agent ${agent.name} requires confirmation, but no UI is available`,
       { hint: "pass confirmProjectAgents:false only when you trust this project" },
@@ -35,7 +35,7 @@ export async function authorizeProjectAgent(agent: AgentDefinition, policy: Proj
   }
   const approved = await policy.confirm(agent).catch(() => false);
   if (!approved) {
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "project_agent_not_trusted",
       `project agent ${agent.name} was not confirmed`,
       { hint: "approve the confirmation dialog or use a user agent" },

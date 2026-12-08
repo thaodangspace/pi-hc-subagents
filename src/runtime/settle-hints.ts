@@ -11,7 +11,7 @@ import {
   subscribeChildNotifications,
   type NotificationSubscription,
 } from "../child/pipe-transport.ts";
-import type { HcSubagentError } from "../core/error.ts";
+import type { InteractiveSubagentError } from "../core/error.ts";
 import type { PipeNotification, PipeNotificationStatus } from "../child/pipe-protocol.ts";
 import type { WakeSource } from "./wake-gate.ts";
 
@@ -47,8 +47,8 @@ export interface SettleHintStats {
 export type SettleHintTransportInput = {
   pipeName: string;
   onSettled(notification: PipeNotification): void;
-  onTransportError(error: HcSubagentError): void;
-  onDegraded(error: HcSubagentError): void;
+  onTransportError(error: InteractiveSubagentError): void;
+  onDegraded(error: InteractiveSubagentError): void;
   onReconnect(attempt: number, delayMs: number): void;
 };
 
@@ -449,7 +449,7 @@ export function wakeSummary(
 }
 
 /**
- * One bounded, newline-free aggregate line for `/hc-subagents config`. Child
+ * One bounded, newline-free aggregate line for `/interactive-subagents config`. Child
  * ids are de-duplicated and only their counters are summed, so the line can
  * never grow with the number of children or leak their identities.
  */

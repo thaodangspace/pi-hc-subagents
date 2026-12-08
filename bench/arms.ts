@@ -10,6 +10,7 @@
  * - Every arm runs with extensions, skills, context files, MCP, and prompt
  *   templates disabled except for the explicit `-e index.ts` in `subagent`.
  */
+import { SPAWN_TOOL_NAME, SUBAGENT_TOOL_NAMES } from "../src/tools/names.ts";
 import type { Arm, TaskSpec, TaskSuite } from "./types.ts";
 
 export interface ArmInput {
@@ -33,10 +34,10 @@ export interface ArmInvocation {
   prompt: string;
 }
 
-export const SUBAGENT_TOOLS = ["hc_subagent", "hc_subagent_control"];
+export const SUBAGENT_TOOLS = [...SUBAGENT_TOOL_NAMES];
 
 export const ORCHESTRATOR_PROMPT = `You are the orchestrator for a delegated task.
-Call hc_subagent exactly once with the arguments given in the message: same agent,
+Call ${SPAWN_TOOL_NAME} exactly once with the arguments given in the message: same agent,
 same model, and the task text unchanged. Then reply with the subagent's final text
 verbatim. Do not do the work yourself, do not call any other tool, and do not add
 commentary.`;
@@ -72,7 +73,7 @@ export function buildArmInvocation(input: ArmInput): ArmInvocation {
     // model. Everything else — prompt, tools, flags, context parity — is
     // identical so the child model is the only experimental variable.
     const delegation = [
-      "Call hc_subagent once with exactly these arguments, then reply with the subagent's final text verbatim.",
+      `Call ${SPAWN_TOOL_NAME} once with exactly these arguments, then reply with the subagent's final text verbatim.`,
       "",
       `- agent: ${input.suite.agent}`,
       ...(input.childModel ? [`- model: ${input.childModel}`] : []),

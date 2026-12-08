@@ -4,24 +4,29 @@
  * Loaded explicitly by the parent as `-e <package>/child.ts`. It starts the
  * private follow-up pipe, labels the terminal with its session file, and
  * delivers messages through `pi.sendUserMessage`. It never registers
- * `hc_subagent*` tools, never answers a dialog, and never uses PTY input.
+ * delegation tools, never answers a dialog, and never uses PTY input.
  */
 import { isToolCallEventType, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { createCoreClient } from "./src/core/core-client.ts";
+import { herdrChildTerminal } from "./src/backend/herdr-core.ts";
 import { isCommandAllowed, parseAllowedCommands } from "./src/child/command-allowlist.ts";
 import { parseSessionFile } from "./src/child/session-read.ts";
 import { PipeRequestError, startChildPipeServer, type ChildPipeServer } from "./src/child/pipe-server.ts";
 import { NOTIFICATION_VERSION, validatePipeName } from "./src/child/pipe-protocol.ts";
 
 export default function childPipeExtension(pi: ExtensionAPI): void {
-  const pipeName = process.env.PI_HC_PIPE ?? "";
-  if (process.env.PI_HC_SUBAGENT !== "1") return;
+  // Canonical markers win; a child started by a pre-rebrand parent still only
+  // has the legacy spelling, so both are read.
+  const pipeName = process.env.PI_INTERACTIVE_SUBAGENT_PIPE ?? process.env.PI_HC_PIPE ?? "";
+  const marker = process.env.PI_INTERACTIVE_SUBAGENT ?? process.env.PI_HC_SUBAGENT;
+  if (marker !== "1") return;
   if (validatePipeName(pipeName) !== null) return;
 
   // A write-capable agent can declare a conservative bash/powershell prefix
   // allowlist. An invalid marker fails closed: every shell call is blocked.
-  const commandPolicy = parseAllowedCommands(process.env.PI_HC_ALLOWED_COMMANDS);
+  const commandPolicy = parseAllowedCommands(
+    process.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS ?? process.env.PI_HC_ALLOWED_COMMANDS,
+  );
   pi.on("tool_call", (event) => {
     if (!isToolCallEventType("bash", event) && !isToolCallEventType("powershell", event)) return;
     if (!commandPolicy.valid) {
@@ -41,7 +46,7 @@ export default function childPipeExtension(pi: ExtensionAPI): void {
     };
   });
 
-  const core = createCoreClient(process.env);
+  const terminalBackend = herdrChildTerminal(process.env);
   let ctx: ExtensionContext | null = null;
   let server: ChildPipeServer | null = null;
   let starting: Promise<void> | null = null;
@@ -56,9 +61,7 @@ export default function childPipeExtension(pi: ExtensionAPI): void {
 
   function labelSession(): void {
     const file = currentSessionFile();
-    const terminal = core.caller;
-    if (!file || !terminal) return;
-    void core.label(terminal, { "pi-hc-session": file }).catch(() => {});
+    if (file) terminalBackend.labelSession(file);
   }
 
   function rememberContext(context: ExtensionContext): void {
@@ -67,12 +70,11 @@ export default function childPipeExtension(pi: ExtensionAPI): void {
   }
 
   async function terminalTurn(): Promise<number> {
-    const terminal = core.caller ? await core.tryGet(core.caller).catch(() => null) : null;
-    return terminal?.turn ?? 0;
+    return (await terminalBackend.observe())?.turn ?? 0;
   }
 
   async function blockedState(): Promise<{ kind?: string } | null> {
-    const terminal = core.caller ? await core.tryGet(core.caller).catch(() => null) : null;
+    const terminal = await terminalBackend.observe();
     if (terminal?.status?.state === "blocked") {
       const kind = terminal.status.kind ?? blockedKind ?? undefined;
       return kind ? { kind } : {};
@@ -149,7 +151,7 @@ export default function childPipeExtension(pi: ExtensionAPI): void {
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
-        if (context.hasUI) context.ui.notify(`hc-subagents child pipe unavailable: ${message}`, "warning");
+        if (context.hasUI) context.ui.notify(`interactive-subagents child pipe unavailable: ${message}`, "warning");
       })
       .finally(() => {
         starting = null;

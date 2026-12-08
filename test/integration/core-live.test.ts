@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { CoreClient } from "../../src/core/core-client.ts";
 import { HC_MIN_VERSION, compareVersions } from "../../src/core/hc-types.ts";
@@ -28,7 +29,7 @@ test("terminal.run/get/list/label/read/kill/rm round trip", { skip: !available }
     const terminal = await isolated.core.run({
       argv: ["sh", "-c", "printf 'hello-from-child\\n'; sleep 60"],
       name: "it-roundtrip",
-      labels: { "pi-hc-test": "1" },
+      labels: { "interactive-subagents-test": "1" },
       noNotify: true,
       parent: isolated.parentTerminal?.address ?? null,
       wait: false,
@@ -39,16 +40,22 @@ test("terminal.run/get/list/label/read/kill/rm round trip", { skip: !available }
 
     const fetched = await isolated.core.get(terminal.address);
     assert.equal(fetched.address, terminal.address);
-    assert.equal(fetched.labels["pi-hc-test"], "1");
+    assert.equal(fetched.labels["interactive-subagents-test"], "1");
 
-    const listed = await isolated.core.list({ labels: { "pi-hc-test": "1" } });
+    const listed = await isolated.core.list({ labels: { "interactive-subagents-test": "1" } });
     assert.ok(listed.terminals.some((item) => item.address === terminal.address));
 
-    await isolated.core.label(terminal.address, { "pi-hc-session": "/tmp/session.jsonl" });
+    await isolated.core.label(terminal.address, { "interactive-subagent-session": "/tmp/session.jsonl" });
     const relabeled = await isolated.core.get(terminal.address);
-    assert.equal(relabeled.labels["pi-hc-session"], "/tmp/session.jsonl");
+    assert.equal(relabeled.labels["interactive-subagent-session"], "/tmp/session.jsonl");
 
-    const read = await isolated.core.read(terminal.address, 20);
+    // terminal.run returns once the process starts, not once its PTY is readable.
+    const deadline = Date.now() + 2_000;
+    let read = await isolated.core.read(terminal.address, 20);
+    while (!read.text.includes("hello-from-child") && Date.now() < deadline) {
+      await delay(25);
+      read = await isolated.core.read(terminal.address, 20);
+    }
     assert.match(read.text, /hello-from-child/);
 
     await isolated.core.kill(terminal.address);

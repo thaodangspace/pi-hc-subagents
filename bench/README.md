@@ -52,7 +52,7 @@ Task text and result text are never written to `plan.json`, `trials.jsonl`,
 | arm | what runs | purpose |
 |---|---|---|
 | `solo` | one pi session with the agent's system prompt and tools | baseline |
-| `subagent` | a parent pi with only `hc_subagent`/`hc_subagent_control`, delegating to a real child in an `hc` terminal | the treatment |
+| `subagent` | a parent pi with only `interactive_subagent`/`interactive_subagent_control`, delegating to a real child in an `hc` terminal | the treatment |
 | `routing` | identical to `subagent` except the child is pinned to `BENCH_CHILD_MODEL` | cost lever: delegate the work to a cheaper model |
 | `transcript` | `solo` plus the child's full transcript injected into the prompt | ablation: what the parent pays if it must absorb the exploration itself |
 
@@ -162,12 +162,12 @@ the end.
 The image pins `hc` and `pi`; credentials come from the environment.
 
 ```bash
-docker build -t pi-hc-bench bench/
+docker build -t pi-interactive-subagents-bench bench/
 docker run --rm \
   -e BENCH_LIVE_MODEL=1 -e BENCH_MODEL=deepseek/deepseek-flash \
   -e DEEPSEEK_API_KEY \
   -v "$PWD:/work" -v "$PWD/bench/results:/work/bench/results" \
-  pi-hc-bench
+  pi-interactive-subagents-bench
 ```
 
 `bench/container.sh` starts a private core, sets a short `XDG_RUNTIME_DIR`,

@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import childPipeExtension from "../../child.ts";
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import { splitCompleteLines } from "../../src/core/jsonl.ts";
 import { NOTIFICATION_VERSION, decodePipeNotification, pipeNameFor, pipePathFor } from "../../src/child/pipe-protocol.ts";
 import { PipeClient } from "../../src/child/pipe-transport.ts";
@@ -20,7 +20,7 @@ async function sleep(ms: number): Promise<void> {
 }
 
 test("child.ts starts the pipe, labels the session, delivers safely, and never registers tools", async () => {
-  const pipeName = pipeNameFor("/tmp/pi-hc-child-tests", `child-${randomBytes(6).toString("hex")}`);
+  const pipeName = pipeNameFor("/tmp/pi-ia-child-tests", `child-${randomBytes(6).toString("hex")}`);
   const fakeHc = new FakeHcServer((method) => {
     if (method === "terminal.get") {
       return { result: { address: "t-child", state: "live", turn: 7 } };
@@ -28,8 +28,8 @@ test("child.ts starts the pipe, labels the session, delivers safely, and never r
     return { result: {} };
   });
   await fakeHc.start();
-  process.env.PI_HC_SUBAGENT = "1";
-  process.env.PI_HC_PIPE = pipeName;
+  process.env.PI_INTERACTIVE_SUBAGENT = "1";
+  process.env.PI_INTERACTIVE_SUBAGENT_PIPE = pipeName;
   process.env.HC_TERMINAL_ID = "t-child";
   process.env.HC_TERMINAL_SOCKET = fakeHc.socketPath;
 
@@ -75,7 +75,7 @@ test("child.ts starts the pipe, labels the session, delivers safely, and never r
   assert.equal(
     fakeHc.requests.some((request) => {
       const labels = request.params.labels as Record<string, string> | undefined;
-      return request.method === "terminal.label" && labels?.["pi-hc-session"] === fixtureSession;
+      return request.method === "terminal.label" && labels?.["interactive-subagent-session"] === fixtureSession;
     }),
     true,
     "child labels its terminal with the session file",
@@ -104,7 +104,7 @@ test("child.ts starts the pipe, labels the session, delivers safely, and never r
 
     handlers.get("ui_prompt_start")?.({ type: "ui_prompt_start", reason: "ui_prompt", kind: "confirm" });
     await assert.rejects(() => client.followUp("answer it", true), (error: unknown) => {
-      assert.equal((error as HcSubagentError).code, "blocked");
+      assert.equal((error as InteractiveSubagentError).code, "blocked");
       return true;
     });
     handlers.get("ui_prompt_end")?.({ type: "ui_prompt_end", reason: "ui_prompt", kind: "confirm" });
@@ -140,18 +140,53 @@ test("child.ts starts the pipe, labels the session, delivers safely, and never r
     listener.destroy();
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await fakeHc.stop();
-    delete process.env.PI_HC_SUBAGENT;
-    delete process.env.PI_HC_PIPE;
+    delete process.env.PI_INTERACTIVE_SUBAGENT;
+    delete process.env.PI_INTERACTIVE_SUBAGENT_PIPE;
     delete process.env.HC_TERMINAL_ID;
     delete process.env.HC_TERMINAL_SOCKET;
   }
 });
 
-test("a child rejects shell calls outside its allowedCommands prefixes", () => {
-  const pipeName = pipeNameFor("/tmp/pi-hc-child-tests", "guarded-child");
+test("child.ts still starts when an older parent passed only legacy markers", async () => {
+  const pipeName = pipeNameFor("/tmp/pi-ia-child-tests", `legacy-${randomBytes(6).toString("hex")}`);
   process.env.PI_HC_SUBAGENT = "1";
   process.env.PI_HC_PIPE = pipeName;
-  process.env.PI_HC_ALLOWED_COMMANDS = JSON.stringify(["git status", "npm test"]);
+  process.env.HC_TERMINAL_ID = "t-legacy";
+  const handlers = new Map<string, (...args: any[]) => any>();
+  const pi = {
+    on(name: string, handler: (...args: any[]) => any) {
+      handlers.set(name, handler);
+      return () => {};
+    },
+  } as any;
+  const context = {
+    hasUI: false,
+    sessionManager: { getSessionFile: () => null },
+    isIdle: () => true,
+    abort: () => {},
+    shutdown: () => {},
+  };
+
+  try {
+    childPipeExtension(pi);
+    assert.ok(handlers.get("session_start"), "a legacy-marked child still installs its handlers");
+    await handlers.get("session_start")?.({ type: "session_start" }, context);
+    const client = new PipeClient(pipePathFor(pipeName));
+    const pong = await client.ping();
+    assert.equal(pong.type, "ok");
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
+    delete process.env.PI_HC_SUBAGENT;
+    delete process.env.PI_HC_PIPE;
+    delete process.env.HC_TERMINAL_ID;
+  }
+});
+
+test("a child rejects shell calls outside its allowedCommands prefixes", () => {
+  const pipeName = pipeNameFor("/tmp/pi-ia-child-tests", "guarded-child");
+  process.env.PI_INTERACTIVE_SUBAGENT = "1";
+  process.env.PI_INTERACTIVE_SUBAGENT_PIPE = pipeName;
+  process.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS = JSON.stringify(["git status", "npm test"]);
   const handlers = new Map<string, (...args: any[]) => any>();
   const pi = {
     on(name: string, handler: (...args: any[]) => any) {
@@ -179,17 +214,17 @@ test("a child rejects shell calls outside its allowedCommands prefixes", () => {
     const outside = call("bash", { command: "git stash" });
     assert.equal(outside?.block, true);
   } finally {
-    delete process.env.PI_HC_SUBAGENT;
-    delete process.env.PI_HC_PIPE;
-    delete process.env.PI_HC_ALLOWED_COMMANDS;
+    delete process.env.PI_INTERACTIVE_SUBAGENT;
+    delete process.env.PI_INTERACTIVE_SUBAGENT_PIPE;
+    delete process.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS;
   }
 });
 
 test("an invalid command allowlist fails closed", () => {
-  const pipeName = pipeNameFor("/tmp/pi-hc-child-tests", "invalid-policy-child");
-  process.env.PI_HC_SUBAGENT = "1";
-  process.env.PI_HC_PIPE = pipeName;
-  process.env.PI_HC_ALLOWED_COMMANDS = "not-json";
+  const pipeName = pipeNameFor("/tmp/pi-ia-child-tests", "invalid-policy-child");
+  process.env.PI_INTERACTIVE_SUBAGENT = "1";
+  process.env.PI_INTERACTIVE_SUBAGENT_PIPE = pipeName;
+  process.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS = "not-json";
   const handlers = new Map<string, (...args: any[]) => any>();
   const pi = {
     on(name: string, handler: (...args: any[]) => any) {
@@ -210,8 +245,8 @@ test("an invalid command allowlist fails closed", () => {
       undefined,
     );
   } finally {
-    delete process.env.PI_HC_SUBAGENT;
-    delete process.env.PI_HC_PIPE;
-    delete process.env.PI_HC_ALLOWED_COMMANDS;
+    delete process.env.PI_INTERACTIVE_SUBAGENT;
+    delete process.env.PI_INTERACTIVE_SUBAGENT_PIPE;
+    delete process.env.PI_INTERACTIVE_SUBAGENT_ALLOWED_COMMANDS;
   }
 });

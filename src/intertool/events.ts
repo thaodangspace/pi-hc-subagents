@@ -8,7 +8,7 @@
 import type { SettleHintWakeSummary } from "../runtime/settle-hints.ts";
 import type { SubagentRecord, SubagentState, TurnOutcome } from "../runtime/types.ts";
 
-export const EVENT_NAMESPACE = "hc-subagents";
+export const EVENT_NAMESPACE = "interactive-subagents";
 export const EVENT_VERSION = 1 as const;
 
 export type SubagentEventType = "spawned" | "status" | "blocked" | "settled" | "failed" | "removed";

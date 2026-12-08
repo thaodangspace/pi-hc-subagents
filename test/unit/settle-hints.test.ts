@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 import {
   NOTIFICATION_VERSION,
   type PipeNotification,
@@ -31,7 +31,7 @@ function frame(overrides: Partial<PipeNotification> = {}): PipeNotification {
     v: NOTIFICATION_VERSION,
     turn: 2,
     status: "completed",
-    sessionFile: "/tmp/pi-hc-tests/session.jsonl",
+    sessionFile: "/tmp/pi-ia-tests/session.jsonl",
     at: AT_ISO,
     ...overrides,
   };
@@ -39,10 +39,10 @@ function frame(overrides: Partial<PipeNotification> = {}): PipeNotification {
 
 /** Records what the hub asks of the transport; no sockets, no timers. */
 class FakeSubscription implements NotificationSubscription {
-  readonly path = "/tmp/pi-hc-tests/fake.sock";
+  readonly path = "/tmp/pi-ia-tests/fake.sock";
   state: NotificationSubscriptionState = "connecting";
   reconnects = 0;
-  lastError: HcSubagentError | null = null;
+  lastError: InteractiveSubagentError | null = null;
   closeCount = 0;
   readonly input: SettleHintTransportInput;
 
@@ -60,13 +60,13 @@ class FakeSubscription implements NotificationSubscription {
     this.input.onSettled(frame(overrides));
   }
 
-  degrade(error = new HcSubagentError("unavailable", "reconnect budget exhausted")): void {
+  degrade(error = new InteractiveSubagentError("unavailable", "reconnect budget exhausted")): void {
     this.state = "degraded";
     this.lastError = error;
     this.input.onDegraded(error);
   }
 
-  fail(error = new HcSubagentError("protocol", "bad notification frame")): void {
+  fail(error = new InteractiveSubagentError("protocol", "bad notification frame")): void {
     this.state = "closed";
     this.lastError = error;
     this.input.onTransportError(error);
@@ -78,7 +78,7 @@ class FakeSubscription implements NotificationSubscription {
   }
 }
 
-function fakeTransport(options: { factoryError?: HcSubagentError } = {}) {
+function fakeTransport(options: { factoryError?: InteractiveSubagentError } = {}) {
   const subscriptions: FakeSubscription[] = [];
   const transport = (input: SettleHintTransportInput): NotificationSubscription => {
     if (options.factoryError) throw options.factoryError;
@@ -114,8 +114,8 @@ test("start() is idempotent per child: one subscription, a counted duplicate sta
   const seen = recorder();
   hub.onSettled("child-1", seen.listener);
 
-  assert.equal(hub.start("child-1", "pi-hc-0123456789abcdef-child-1"), true);
-  assert.equal(hub.start("child-1", "pi-hc-0123456789abcdef-child-1"), false);
+  assert.equal(hub.start("child-1", "pi-ia-0123456789abcdef-child-1"), true);
+  assert.equal(hub.start("child-1", "pi-ia-0123456789abcdef-child-1"), false);
 
   assert.equal(fake.subscriptions.length, 1);
   const stats = hub.stats("child-1");
@@ -144,7 +144,7 @@ test("start() without a pipe name fails closed and never creates a transport", (
 test("one frame fans out to every listener once, in registration order", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   const order: string[] = [];
   hub.onSettled("child-1", () => order.push("first"));
@@ -162,7 +162,7 @@ test("one frame fans out to every listener once, in registration order", () => {
 test("a repeated (turn,status) frame is a counted duplicate and is not delivered twice", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   const seen = recorder();
   hub.onSettled("child-1", seen.listener);
 
@@ -180,7 +180,7 @@ test("a repeated (turn,status) frame is a counted duplicate and is not delivered
 test("the seen map is bounded: the oldest (turn,status) key is forgotten first", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   const seen = recorder();
   hub.onSettled("child-1", seen.listener);
 
@@ -197,7 +197,7 @@ test("the seen map is bounded: the oldest (turn,status) key is forgotten first",
 test("a listener registered with since skips an older hint and is counted, others still run", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   const fresh = recorder();
   const staleIso = recorder();
@@ -222,7 +222,7 @@ test("a listener registered with since skips an older hint and is counted, other
 test("a throwing listener is contained and counted, and the next listener still runs", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   const calls: string[] = [];
   hub.onSettled("child-1", () => {
@@ -243,7 +243,7 @@ test("a throwing listener is contained and counted, and the next listener still 
 test("the 9th listener is refused with a no-op unsubscribe while the first 8 keep working", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   const delivered: string[] = [];
   for (let index = 0; index < MAX_SETTLE_HINT_LISTENERS; index += 1) {
@@ -273,7 +273,7 @@ test("unsubscribe is idempotent, decrements listeners once, and works before sta
   assert.equal(hub.stats("child-1")?.listeners, 1);
   assert.equal(hub.stats("child-1")?.state, "idle");
 
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   fake.only().emit();
   assert.equal(early.hints.length, 1);
 
@@ -288,7 +288,7 @@ test("unsubscribe is idempotent, decrements listeners once, and works before sta
 test("close() is idempotent, closes the subscription once, and retains the final snapshot", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   hub.onSettled("child-1", () => {});
   const subscription = fake.only();
   subscription.emit();
@@ -313,7 +313,7 @@ test("retained closed snapshots are bounded to MAX_RETAINED_SETTLE_STATS in FIFO
 
   for (let index = 0; index < MAX_RETAINED_SETTLE_STATS + 2; index += 1) {
     const childId = `child-${index}`;
-    hub.start(childId, `pi-hc-0123456789abcdef-${childId}`);
+    hub.start(childId, `pi-ia-0123456789abcdef-${childId}`);
     hub.close(childId);
   }
 
@@ -326,8 +326,8 @@ test("retained closed snapshots are bounded to MAX_RETAINED_SETTLE_STATS in FIFO
 test("closeAll() empties subscriptions, listeners, seen maps, and retained snapshots", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
-  hub.start("child-2", "pi-hc-0123456789abcdef-child-2");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
+  hub.start("child-2", "pi-ia-0123456789abcdef-child-2");
   hub.onSettled("child-1", () => {});
   const first = fake.subscriptions[0];
   assert.ok(first);
@@ -346,7 +346,7 @@ test("closeAll() empties subscriptions, listeners, seen maps, and retained snaps
 test("onDegraded marks the child degraded, mirrors reconnects, and keeps listeners", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   hub.onSettled("child-1", () => {});
   const subscription = fake.only();
   subscription.reconnect(1, 500);
@@ -363,7 +363,7 @@ test("onDegraded marks the child degraded, mirrors reconnects, and keeps listene
 test("onTransportError closes the child without marking it degraded", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   const subscription = fake.only();
   subscription.reconnect(1, 500);
   subscription.fail();
@@ -378,11 +378,11 @@ test("onTransportError closes the child without marking it degraded", () => {
 test("a hint carries the child id, turn, status, timestamp, and session file only", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   const seen = recorder();
   hub.onSettled("child-1", seen.listener);
 
-  fake.only().emit({ turn: 7, status: "failed", sessionFile: "/tmp/pi-hc-tests/other.jsonl" });
+  fake.only().emit({ turn: 7, status: "failed", sessionFile: "/tmp/pi-ia-tests/other.jsonl" });
   fake.only().emit({ turn: 8, status: "aborted", sessionFile: undefined });
 
   assert.deepEqual(seen.hints[0], {
@@ -390,7 +390,7 @@ test("a hint carries the child id, turn, status, timestamp, and session file onl
     turn: 7,
     status: "failed",
     at: AT_MS,
-    sessionFile: "/tmp/pi-hc-tests/other.jsonl",
+    sessionFile: "/tmp/pi-ia-tests/other.jsonl",
   });
   const withoutFile = seen.hints[1];
   assert.ok(withoutFile);
@@ -400,7 +400,7 @@ test("a hint carries the child id, turn, status, timestamp, and session file onl
 test("a non-ISO at is coerced to 0 instead of poisoning staleness comparisons", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   const unfiltered = recorder();
   const filtered = recorder();
   hub.onSettled("child-1", unfiltered.listener);
@@ -414,11 +414,11 @@ test("a non-ISO at is coerced to 0 instead of poisoning staleness comparisons", 
 });
 
 test("a throwing transport is contained: stats survive as closed and no caller error escapes", () => {
-  const fake = fakeTransport({ factoryError: new HcSubagentError("validation", "pipe name is invalid") });
+  const fake = fakeTransport({ factoryError: new InteractiveSubagentError("validation", "pipe name is invalid") });
   const hub = new SettleHintHub({ transport: fake.transport });
 
-  assert.doesNotThrow(() => hub.start("child-1", "pi-hc-0123456789abcdef-child-1"));
-  assert.equal(hub.start("child-1", "pi-hc-0123456789abcdef-child-1"), false);
+  assert.doesNotThrow(() => hub.start("child-1", "pi-ia-0123456789abcdef-child-1"));
+  assert.equal(hub.start("child-1", "pi-ia-0123456789abcdef-child-1"), false);
   assert.equal(hub.size, 0);
   const stats = hub.stats("child-1");
   assert.equal(stats?.state, "closed");
@@ -433,12 +433,12 @@ test("a throwing subscription.close() is contained and the child is still counte
       const subscription = new FakeSubscription(input);
       subscription.close = () => {
         subscription.closeCount += 1;
-        throw new HcSubagentError("unavailable", "socket already gone");
+        throw new InteractiveSubagentError("unavailable", "socket already gone");
       };
       return subscription;
     },
   });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   assert.doesNotThrow(() => hub.close("child-1"));
   assert.equal(hub.stats("child-1")?.state, "closed");
@@ -449,7 +449,7 @@ test("a throwing subscription.close() is contained and the child is still counte
 test("stats snapshots contain no text, task, or prompt keys", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   hub.onSettled("child-1", () => {});
   fake.only().emit({ status: "completed" });
   fake.only().degrade();
@@ -463,7 +463,7 @@ test("stats snapshots contain no text, task, or prompt keys", () => {
 test("falseWakes starts at 0 and noteFalseWake counts only live children", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   assert.equal(hub.stats("child-1")?.falseWakes, 0);
   hub.noteFalseWake("child-1");
@@ -483,7 +483,7 @@ test("falseWakes starts at 0 and noteFalseWake counts only live children", () =>
 test("noteStaleWake bumps staleDrops on the live entry", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   hub.noteStaleWake("child-1");
   hub.noteStaleWake("child-1");
@@ -507,7 +507,7 @@ test("wakeSourceFor() is undefined without a hub or without a started child", ()
 test("wakeSourceFor() forwards hints, stats, false wakes, and stale wakes for a started child", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   const source = wakeSourceFor(hub, "child-1");
   assert.ok(source);
@@ -535,7 +535,7 @@ test("wakeSourceFor() forwards hints, stats, false wakes, and stale wakes for a 
 test("wakeSummary() is undefined without a hub or when the feature is disabled", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   assert.equal(wakeSummary(undefined, "child-1", true), undefined);
   assert.equal(wakeSummary(hub, "child-1", false), undefined);
@@ -560,7 +560,7 @@ test("wakeSummary() reports poll counters as zero for a child without a snapshot
 test("wakeSummary() is push for a live episode and poll for a closed one", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   // A started (connecting) episode is push-capable even before any frame.
   assert.equal(hub.stats("child-1")?.state, "connecting");
@@ -627,8 +627,8 @@ test("formatSettleHintSummary() prints one exact bounded line for an empty or di
 test("formatSettleHintSummary() aggregates two children and marks degraded once", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
-  hub.start("child-2", "pi-hc-0123456789abcdef-child-2");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
+  hub.start("child-2", "pi-ia-0123456789abcdef-child-2");
   const [first, second] = fake.subscriptions;
   assert.ok(first);
   assert.ok(second);
@@ -657,7 +657,7 @@ test("formatSettleHintSummary() aggregates two children and marks degraded once"
 test("formatSettleHintSummary() switches from push to poll with the feature off", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
 
   assert.match(formatSettleHintSummary(hub, true, ["child-1"]), /^settle hints: mode=push /);
   const poll = formatSettleHintSummary(hub, false, ["child-1"]);
@@ -670,7 +670,7 @@ test("formatSettleHintSummary() switches from push to poll with the feature off"
 test("formatSettleHintSummary() counts a duplicated child id once", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-1", "pi-ia-0123456789abcdef-child-1");
   hub.onSettled("child-1", () => {});
   fake.only().emit();
 
@@ -682,9 +682,9 @@ test("formatSettleHintSummary() counts a duplicated child id once", () => {
 test("formatSettleHintSummary() stays one bounded line without text, ids, or paths", () => {
   const fake = fakeTransport();
   const hub = new SettleHintHub({ transport: fake.transport });
-  hub.start("child-secret-1", "pi-hc-0123456789abcdef-child-1");
+  hub.start("child-secret-1", "pi-ia-0123456789abcdef-child-1");
   hub.onSettled("child-secret-1", () => {});
-  fake.only().emit({ sessionFile: "/tmp/pi-hc-tests/secret-session.jsonl" });
+  fake.only().emit({ sessionFile: "/tmp/pi-ia-tests/secret-session.jsonl" });
 
   const line = formatSettleHintSummary(hub, true, ["child-secret-1"]);
   assert.equal(line.includes("\n"), false);

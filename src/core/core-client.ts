@@ -7,7 +7,7 @@
  */
 import net from "node:net";
 
-import { HcSubagentError, rpcErrorToHcSubagentError, toHcSubagentError } from "./error.ts";
+import { InteractiveSubagentError, rpcErrorToInteractiveSubagentError, toInteractiveSubagentError } from "./error.ts";
 import {
   decodeCoreEvent,
   decodeInterruptResult,
@@ -177,7 +177,7 @@ export class CoreClient {
     try {
       return await this.get(terminal, caller);
     } catch (error) {
-      if (toHcSubagentError(error).code === "not_found") return null;
+      if (toInteractiveSubagentError(error).code === "not_found") return null;
       throw error;
     }
   }
@@ -245,10 +245,10 @@ export class CoreClient {
   subscribe(
     filter: { childrenOf?: string; labels?: Record<string, string>; terminal?: string },
     onEvent: (event: CoreEvent) => void,
-    onError?: (error: HcSubagentError) => void,
+    onError?: (error: InteractiveSubagentError) => void,
   ): () => void {
     if (!this.socketPath) {
-      onError?.(new HcSubagentError("unavailable", "HC_TERMINAL_SOCKET is not set"));
+      onError?.(new InteractiveSubagentError("unavailable", "HC_TERMINAL_SOCKET is not set"));
       return () => {};
     }
     let closed = false;
@@ -277,7 +277,7 @@ export class CoreClient {
         try {
           lines = decoder.push(chunk);
         } catch (error) {
-          onError?.(toHcSubagentError(error, "protocol"));
+          onError?.(toInteractiveSubagentError(error, "protocol"));
           socket?.destroy();
           return;
         }
@@ -286,7 +286,7 @@ export class CoreClient {
           if (typeof payload !== "object" || payload === null) continue;
           const record = payload as Record<string, unknown>;
           if (record.error) {
-            onError?.(rpcErrorToHcSubagentError(record.error));
+            onError?.(rpcErrorToInteractiveSubagentError(record.error));
             continue;
           }
           try {
@@ -294,11 +294,11 @@ export class CoreClient {
             if (event.seq > afterSeq) afterSeq = event.seq;
             onEvent(event);
           } catch (error) {
-            onError?.(toHcSubagentError(error, "protocol"));
+            onError?.(toInteractiveSubagentError(error, "protocol"));
           }
         }
       });
-      const scheduleReconnect = (error: HcSubagentError) => {
+      const scheduleReconnect = (error: InteractiveSubagentError) => {
         if (closed) return;
         onError?.(error);
         const delay = [500, 1000, 2000, 5000, 10000][Math.min(attempt, 4)] ?? 10000;
@@ -306,9 +306,9 @@ export class CoreClient {
         reconnectTimer = setTimeout(connect, Math.min(delay, 30_000));
         reconnectTimer.unref?.();
       };
-      socket.on("error", (error) => scheduleReconnect(toHcSubagentError(error, "unavailable")));
+      socket.on("error", (error) => scheduleReconnect(toInteractiveSubagentError(error, "unavailable")));
       socket.on("close", () => {
-        if (!closed) scheduleReconnect(new HcSubagentError("unavailable", "hc event subscription closed"));
+        if (!closed) scheduleReconnect(new InteractiveSubagentError("unavailable", "hc event subscription closed"));
       });
     };
 
@@ -334,7 +334,7 @@ export class CoreClient {
   }
 
   async #acquire(signal: AbortSignal | undefined): Promise<() => void> {
-    if (signal?.aborted) throw new HcSubagentError("aborted", "request aborted before start");
+    if (signal?.aborted) throw new InteractiveSubagentError("aborted", "request aborted before start");
     if (this.#active < this.maxInFlight) {
       this.#active++;
       return () => this.#releaseSlot();
@@ -349,7 +349,7 @@ export class CoreClient {
         cleanup();
         const index = this.#queue.indexOf(waiter);
         if (index >= 0) this.#queue.splice(index, 1);
-        reject(new HcSubagentError("aborted", "request aborted while queued"));
+        reject(new InteractiveSubagentError("aborted", "request aborted while queued"));
       };
       const cleanup = () => signal?.removeEventListener("abort", onAbort);
       signal?.addEventListener("abort", onAbort, { once: true });
@@ -367,7 +367,7 @@ export class CoreClient {
   #requestOnce(method: string, params: Record<string, unknown>, options: RequestOptions): Promise<unknown> {
     const socketPath = this.socketPath;
     if (!socketPath) {
-      return Promise.reject(new HcSubagentError("unavailable", "HC_TERMINAL_SOCKET is not set"));
+      return Promise.reject(new InteractiveSubagentError("unavailable", "HC_TERMINAL_SOCKET is not set"));
     }
     const id = nextRequestId++;
     const payload = `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
@@ -386,15 +386,15 @@ export class CoreClient {
         clearTimeout(timer);
         options.signal?.removeEventListener("abort", onAbort);
         socket.destroy();
-        if (error) reject(toHcSubagentError(error, "unavailable"));
+        if (error) reject(toInteractiveSubagentError(error, "unavailable"));
         else resolve(result);
       };
 
-      const onAbort = () => finish(new HcSubagentError("aborted", "hc request aborted", { cause: options.signal?.reason }));
+      const onAbort = () => finish(new InteractiveSubagentError("aborted", "hc request aborted", { cause: options.signal?.reason }));
       options.signal?.addEventListener("abort", onAbort, { once: true });
 
       const timer = setTimeout(() => {
-        finish(new HcSubagentError("timeout", `hc request ${method} timed out after ${timeoutMs}ms`));
+        finish(new InteractiveSubagentError("timeout", `hc request ${method} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
       timer.unref?.();
 
@@ -405,31 +405,31 @@ export class CoreClient {
       socket.on("data", (chunk: string) => {
         bytes += Buffer.byteLength(chunk, "utf8");
         if (bytes > this.maxMessageBytes) {
-          finish(new HcSubagentError("protocol", `hc response exceeded ${this.maxMessageBytes} bytes`));
+          finish(new InteractiveSubagentError("protocol", `hc response exceeded ${this.maxMessageBytes} bytes`));
           return;
         }
         let lines: string[];
         try {
           lines = decoder.push(chunk);
         } catch (error) {
-          finish(toHcSubagentError(error, "protocol"));
+          finish(toInteractiveSubagentError(error, "protocol"));
           return;
         }
         for (const line of lines) {
           const message = parseJsonLine(line);
           if (message === undefined) continue;
           if (typeof message !== "object" || message === null) {
-            finish(new HcSubagentError("protocol", "hc response is not a JSON object"));
+            finish(new InteractiveSubagentError("protocol", "hc response is not a JSON object"));
             return;
           }
           const record = message as Record<string, unknown>;
           if (record.id !== undefined && record.id !== id) continue;
           if (record.error !== undefined) {
-            finish(rpcErrorToHcSubagentError(record.error));
+            finish(rpcErrorToInteractiveSubagentError(record.error));
             return;
           }
           if (!("result" in record)) {
-            finish(new HcSubagentError("protocol", `hc response for ${method} has no result`));
+            finish(new InteractiveSubagentError("protocol", `hc response for ${method} has no result`));
             return;
           }
           finish(null, record.result);
@@ -438,13 +438,13 @@ export class CoreClient {
       });
 
       socket.on("error", (error) => {
-        finish(toHcSubagentError(error, "unavailable"));
+        finish(toInteractiveSubagentError(error, "unavailable"));
       });
 
       socket.on("close", () => {
         if (settled) return;
         finish(
-          new HcSubagentError(
+          new InteractiveSubagentError(
             "unavailable",
             `hc connection closed before a response to ${method}`,
             decoder.partial ? { data: decoder.partial } : {},

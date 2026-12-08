@@ -1,16 +1,16 @@
 {
-  "name": "@thaodangspace/pi-hc-subagents",
+  "name": "@thaodangspace/pi-interactive-subagents",
   "version": "0.5.0",
-  "description": "Delegate tasks to interactive pi subagents running in herdr-core terminals",
+  "description": "Delegate tasks to interactive Pi subagents, with herdr-core as the built-in terminal backend",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thaodangspace/pi-hc-subagents.git"
+    "url": "git+https://github.com/thaodangspace/pi-interactive-subagents.git"
   },
-  "homepage": "https://github.com/thaodangspace/pi-hc-subagents#readme",
+  "homepage": "https://github.com/thaodangspace/pi-interactive-subagents#readme",
   "bugs": {
-    "url": "https://github.com/thaodangspace/pi-hc-subagents/issues"
+    "url": "https://github.com/thaodangspace/pi-interactive-subagents/issues"
   },
   "publishConfig": {
     "access": "public"

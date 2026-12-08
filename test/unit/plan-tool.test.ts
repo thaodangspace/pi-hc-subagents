@@ -27,7 +27,7 @@ function setup(host: PlanToolHost | null = null, options: { exposure?: "direct" 
     },
   };
   registerPlanTool(pi as never, () => host, options);
-  assert.ok(definition, "hc_plan is registered");
+  assert.ok(definition, "planing is registered");
   return definition;
 }
 
@@ -46,7 +46,7 @@ function text(result: ToolResult): string {
   return result.content.map((part) => part.text).join("\n");
 }
 
-test("hc_plan records the plan and answers with a bounded one-liner", async () => {
+test("planing records the plan and answers with a bounded one-liner", async () => {
   const host = fakeHost();
   const definition = setup(host);
   const result = await definition.execute("t1", {
@@ -69,7 +69,7 @@ test("hc_plan records the plan and answers with a bounded one-liner", async () =
   assert.equal(result.details?.items?.length, 3);
 });
 
-test("hc_plan never echoes the list back to the model", async () => {
+test("planing never echoes the list back to the model", async () => {
   const definition = setup(fakeHost());
   const result = await definition.execute("t1", {
     items: Array.from({ length: 20 }, (_, index) => ({ title: `phase ${index + 1} with a fairly long title`, status: "todo" })),
@@ -78,7 +78,7 @@ test("hc_plan never echoes the list back to the model", async () => {
   assert.equal(text(result).includes("phase 20"), false);
 });
 
-test("hc_plan rejects a second working item without touching the plan", async () => {
+test("planing rejects a second working item without touching the plan", async () => {
   const host = fakeHost();
   const definition = setup(host);
   const result = await definition.execute("t1", {
@@ -89,20 +89,20 @@ test("hc_plan rejects a second working item without touching the plan", async ()
   });
   assert.equal(result.isError, true);
   assert.equal(host.calls.length, 0);
-  assert.match(text(result), /^\[hc_plan failed\]\n2 items are "working"; exactly one is allowed$/);
+  assert.match(text(result), /^\[planing failed\]\n2 items are "working"; exactly one is allowed$/);
   // No items in details: a failed call must not rewrite restored state.
   assert.equal(result.details?.items, undefined);
   assert.deepEqual(result.details?.counts, { total: 0, done: 0, working: 0, todo: 0 });
 });
 
-test("hc_plan fails closed when the session is not ready", async () => {
+test("planing fails closed when the session is not ready", async () => {
   const definition = setup(null);
   const result = await definition.execute("t1", { items: [] });
   assert.equal(result.isError, true);
   assert.match(text(result), /not ready/);
 });
 
-test("hc_plan reports schema violations verbatim and bounded", async () => {
+test("planing reports schema violations verbatim and bounded", async () => {
   const host = fakeHost();
   const definition = setup(host);
   const invalid = [
@@ -118,7 +118,7 @@ test("hc_plan reports schema violations verbatim and bounded", async () => {
   assert.equal(host.calls.length, 0);
 });
 
-test("hc_plan clears the plan with an empty array", async () => {
+test("planing clears the plan with an empty array", async () => {
   const host = fakeHost();
   const definition = setup(host);
   const result = await definition.execute("t1", { items: [] });
@@ -127,7 +127,7 @@ test("hc_plan clears the plan with an empty array", async () => {
   assert.deepEqual(host.calls, [{ items: [] }]);
 });
 
-test("hc_plan forwards model-only exposure and documents itself", () => {
+test("planing forwards model-only exposure and documents itself", () => {
   const definition = setup(fakeHost(), { exposure: "model-only" });
   assert.equal(definition.exposure, "model-only");
   assert.match(definition.promptSnippet ?? "", /TUI/);
@@ -135,7 +135,7 @@ test("hc_plan forwards model-only exposure and documents itself", () => {
   assert.equal(setup(fakeHost()).exposure, undefined);
 });
 
-test("hc_plan executes nothing: no argv, cwd, or env parameters", () => {
+test("planing executes nothing: no argv, cwd, or env parameters", () => {
   const definition = setup(fakeHost());
   const parameters = (definition as unknown as { parameters: { properties: Record<string, unknown> } }).parameters;
   assert.deepEqual(Object.keys(parameters.properties), ["items"]);

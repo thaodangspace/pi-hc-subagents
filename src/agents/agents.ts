@@ -10,7 +10,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 import { MAX_ALLOWED_COMMANDS, validateAllowedCommand } from "../child/command-allowlist.ts";
 import { normalizeNewlines, parseAgentFile } from "./frontmatter.ts";
 
@@ -123,19 +123,19 @@ export function validateAgentForSpawn(agent: AgentDefinition, options: { trusted
   if (agent.access === "read-only" && hasWriteCapableTools(agent)) {
     const denied = new Set(agent.disallowedTools ?? []);
     const offending = (agent.tools ?? []).filter((tool) => !denied.has(tool) && WRITE_TOOLS.has(tool));
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "validation",
       `agent ${agent.name} is read-only but allows write-capable tools: ${offending.join(", ")}`,
     );
   }
   if (agent.tools !== undefined && (effectiveAgentTools(agent)?.length ?? 0) === 0) {
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "validation",
       `agent ${agent.name} has no tools left after disallowedTools; omitting --tools would expose pi's defaults`,
     );
   }
   if (agent.source === "project" && !options.trusted) {
-    throw new HcSubagentError(
+    throw new InteractiveSubagentError(
       "project_agent_not_trusted",
       `project agent ${agent.name} requires a trusted project`,
       { hint: "trust this project in pi before using project-local agents" },
@@ -440,7 +440,7 @@ export function resolveAgent(result: AgentDiscoveryResult, name: string): AgentD
   const agent = result.agents.find((candidate) => candidate.name === name);
   if (!agent) {
     const available = result.agents.map((candidate) => candidate.name).join(", ") || "none";
-    throw new HcSubagentError("not_found", `unknown agent "${name}"; available: ${available}`, {
+    throw new InteractiveSubagentError("not_found", `unknown agent "${name}"; available: ${available}`, {
       hint: "create ~/.pi/agent/agents/<name>.md or ~/.pi/agent/agents/<name>/index.md",
     });
   }

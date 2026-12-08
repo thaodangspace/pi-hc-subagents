@@ -8,8 +8,8 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
-import type { CoreClient } from "../core/core-client.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
+import type { TerminalBackend, TerminalSnapshot } from "../backend/terminal-backend.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError } from "../core/error.ts";
 import { coreStatusOf, type SubagentRecord } from "../runtime/types.ts";
 import { writeChildFiles, writeFileAtomic } from "./child-files.ts";
 import type { SpawnPlan } from "./child-command.ts";
@@ -63,7 +63,7 @@ export interface SpawnChildOptions {
 }
 
 export interface SpawnChildResult {
-  terminal: Awaited<ReturnType<CoreClient["run"]>>;
+  terminal: TerminalSnapshot;
   terminalName: string;
   retriedName: boolean;
   metadata: RunMetadata;
@@ -71,21 +71,6 @@ export interface SpawnChildResult {
 
 function newSuffix(): string {
   return randomBytes(2).toString("hex");
-}
-
-/**
- * A missing anchor is an operator error, not a generic spawn failure: the core
- * reports not_found, which would otherwise look like a bug in the child argv.
- */
-function describeSpawnError(error: unknown, plan: SpawnPlan): HcSubagentError {
-  const normalized = toHcSubagentError(error, "spawn_failed");
-  if (normalized.code === "not_found" && plan.parent !== null) {
-    return new HcSubagentError("not_found", `parent terminal ${plan.parent} does not exist`, {
-      hint: "hc.parentTerminal / PI_HC_SUBAGENTS_PARENT_TERMINAL must name a live terminal; run hc ls, or unset it for parentless children",
-      cause: normalized,
-    });
-  }
-  return normalized;
 }
 
 function regenerateTerminalName(plan: SpawnPlan, suffix: () => string): string {
@@ -133,7 +118,10 @@ export function createRunMetadata(plan: SpawnPlan, options: SpawnChildOptions = 
     version: 1,
     runId: plan.paths.runId,
     childId: plan.paths.childId,
-    parentSessionId: plan.env.PI_HC_PARENT_SESSION ?? "",
+    parentSessionId:
+      plan.env.PI_INTERACTIVE_SUBAGENT_PARENT_SESSION ??
+      plan.env.PI_HC_PARENT_SESSION ??
+      "",
     parentTerminalId: plan.parent ?? "",
     agent: plan.agent.name,
     agentSource: plan.agent.source,
@@ -160,30 +148,26 @@ export function createRunMetadata(plan: SpawnPlan, options: SpawnChildOptions = 
 }
 
 export async function spawnChild(
-  core: CoreClient,
-  plan: SpawnPlan,
+  backend: Pick<TerminalBackend, "launch" | "launchLabels">,
+  basePlan: SpawnPlan,
   options: SpawnChildOptions = {},
 ): Promise<SpawnChildResult> {
+  const plan = {
+    ...basePlan,
+    labels: { ...backend.launchLabels(basePlan.env, basePlan.paths.runId), ...basePlan.labels },
+  };
   await writeChildFiles(plan.paths, { task: plan.taskContent, system: plan.systemContent });
   let metadata = createRunMetadata(plan, options);
 
   const run = (candidate: SpawnPlan) =>
-    core.run(
-      {
-        argv: candidate.argv,
-        cwd: candidate.cwd,
-        env: candidate.env,
-        name: candidate.paths.terminalName,
-        labels: candidate.labels,
-        caller: candidate.caller,
-        parent: candidate.parent ?? undefined,
-        noParent: candidate.noParent,
-        noNotify: true,
-        rm: false,
-        wait: false,
-      },
-      { ...(options.signal === undefined ? {} : { signal: options.signal }) },
-    );
+    backend.launch({
+      argv: candidate.argv,
+      cwd: candidate.cwd,
+      env: candidate.env,
+      name: candidate.paths.terminalName,
+      labels: candidate.labels,
+      parent: candidate.parent,
+    }, options.signal);
 
   let candidate = plan;
   let retriedName = false;
@@ -192,7 +176,7 @@ export async function spawnChild(
     try {
       terminal = await run(candidate);
     } catch (error) {
-      const normalized = toHcSubagentError(error);
+      const normalized = toInteractiveSubagentError(error);
       if (normalized.code !== "name_taken" || retriedName) throw normalized;
       retriedName = true;
       candidate = withTerminalName(candidate, regenerateTerminalName(candidate, options.generateSuffix ?? newSuffix));
@@ -217,7 +201,7 @@ export async function spawnChild(
     await writeRunMetadata(candidate.paths, metadata);
     return { terminal, terminalName: metadata.terminalName, retriedName, metadata };
   } catch (error) {
-    const normalized = describeSpawnError(error, plan);
+    const normalized = toInteractiveSubagentError(error, "spawn_failed");
     metadata = {
       ...metadata,
       state: "failed",
@@ -226,7 +210,7 @@ export async function spawnChild(
     };
     await writeRunMetadata(plan.paths, metadata).catch(() => {});
     throw normalized.code === "name_taken"
-      ? new HcSubagentError("name_taken", `terminal name ${candidate.paths.terminalName} is already taken`, {
+      ? new InteractiveSubagentError("name_taken", `terminal name ${candidate.paths.terminalName} is already taken`, {
           hint: normalized.hint,
           cause: normalized,
         })
@@ -246,7 +230,7 @@ export interface CreateRecordOptions {
 
 export function createSubagentRecord(
   plan: SpawnPlan,
-  terminal: Awaited<ReturnType<CoreClient["run"]>>,
+  terminal: TerminalSnapshot,
   options: CreateRecordOptions,
 ): SubagentRecord {
   const nowDate = options.now?.() ?? new Date();
@@ -299,7 +283,7 @@ export function createSubagentRecord(
 
 export function markRecordFromTerminal(
   record: SubagentRecord,
-  terminal: Awaited<ReturnType<CoreClient["get"]>>,
+  terminal: TerminalSnapshot,
 ): SubagentRecord {
   return {
     ...record,

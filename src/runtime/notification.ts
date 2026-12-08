@@ -2,7 +2,7 @@
  * Notification payload builders.
  *
  * Content is bounded and never includes the full transcript. Details keep the
- * same shape as tool results so `/hc-subagents` and renderers can reuse it.
+ * same shape as tool results so `/interactive-subagents` and renderers can reuse it.
  */
 import type { FinalizeResult } from "./finalize.ts";
 import { recordDetails } from "./finalize.ts";

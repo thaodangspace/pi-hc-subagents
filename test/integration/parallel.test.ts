@@ -30,7 +30,7 @@ async function createHarness(config: Record<string, unknown> = {}): Promise<Harn
   const agentDir = path.join(isolated.root, "agent");
   await mkdir(agentDir, { recursive: true });
   await writeFile(
-    path.join(agentDir, "hc-subagents.json"),
+    path.join(agentDir, "interactive-subagents.json"),
     JSON.stringify({ pollIntervalMs: 250, startupTimeoutMs: 5_000, waitTimeoutMs: 30_000, ...config }),
     "utf8",
   );
@@ -40,8 +40,8 @@ async function createHarness(config: Record<string, unknown> = {}): Promise<Harn
     parentSessionId: "it-batch-parent",
     env: {
       ...isolated.env,
-      PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-      PI_HC_TEST_CHILD_MODE: "task",
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+      PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "task",
     },
     agentDir,
   });

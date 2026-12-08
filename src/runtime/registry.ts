@@ -6,7 +6,7 @@
  * name, slug, or a unique suffix.
  */
 import { coreStatusOf, type SubagentRecord } from "./types.ts";
-import type { TerminalRecord } from "../core/hc-types.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
 
 export type IdResolution =
   | { kind: "found"; record: SubagentRecord }
@@ -46,7 +46,7 @@ export class Registry {
   }
 
   /** Apply a terminal snapshot without changing run-local state. */
-  applyTerminal(childId: string, terminal: TerminalRecord): SubagentRecord {
+  applyTerminal(childId: string, terminal: TerminalSnapshot): SubagentRecord {
     return this.update(childId, {
       terminal: terminal.address,
       terminalName: terminal.name ?? this.get(childId)?.terminalName ?? terminal.address,

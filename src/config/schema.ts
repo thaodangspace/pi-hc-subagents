@@ -1,9 +1,16 @@
 /**
- * Configuration contract for pi-hc-subagents.
+ * Configuration contract for pi-interactive-subagents.
  *
  * Invalid known fields warn once and keep the lower-precedence value; they
  * never crash the extension.
+ *
+ * The canonical connection key is `herdrCore`. A project or global file that
+ * only has the pre-rebrand `hc` key is still honored, but the new key wins per
+ * field and legacy values never bypass the project-trust gate.
  */
+
+import { envValue } from "./env.ts";
+import { SUBAGENT_TOOL_NAMES } from "../tools/names.ts";
 
 export type AgentScope = "user" | "project" | "both";
 export type DefaultMode = "sync" | "async";
@@ -31,14 +38,14 @@ export type UiStatusMode = "off" | "count" | "detail";
  * Plan block visibility.
  *
  * `on` renders the plan above the editor whenever the model declared one;
- * `off` hides the block only — `hc_plan` keeps recording so nothing is lost.
+ * `off` hides the block only — `planing` keeps recording so nothing is lost.
  */
 export type UiPlanMode = "on" | "off";
 
 export interface UiConfig {
   /** Footer status verbosity; never carries task or result text. */
   status: UiStatusMode;
-  /** Plan block above the editor, fed by `hc_plan`. */
+  /** Plan block above the editor, fed by `planing`. */
   plan: UiPlanMode;
 }
 
@@ -52,18 +59,18 @@ export interface IntertoolConfig {
  * How the parent reaches herdr-core when it is not running inside an `hc`
  * terminal. Inside `hc`, the `HC_TERMINAL_*` environment always wins.
  */
-export interface HcConnectionConfig {
-  /** Core socket; equivalent to `PI_HC_SUBAGENTS_SOCKET`. Must be absolute. */
+export interface HerdrCoreConnectionConfig {
+  /** Core socket; equivalent to `PI_INTERACTIVE_SUBAGENTS_SOCKET`. Must be absolute. */
   socketPath: string | null;
   /**
    * Anchor terminal for children. When null, children start as root terminals
    * (no hc parent, no die-with-parent). Equivalent to
-   * `PI_HC_SUBAGENTS_PARENT_TERMINAL`.
+   * `PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL`.
    */
   parentTerminal: string | null;
 }
 
-export interface HcSubagentsConfig {
+export interface InteractiveSubagentsConfig {
   maxConcurrency: number;
   maxDepth: number;
   defaultMode: DefaultMode;
@@ -88,10 +95,10 @@ export interface HcSubagentsConfig {
   exposure: Exposure;
   intertool: IntertoolConfig;
   ui: UiConfig;
-  hc: HcConnectionConfig;
+  herdrCore: HerdrCoreConnectionConfig;
 }
 
-export const DEFAULT_CONFIG: Readonly<HcSubagentsConfig> = Object.freeze({
+export const DEFAULT_CONFIG: Readonly<InteractiveSubagentsConfig> = Object.freeze({
   maxConcurrency: 4,
   maxDepth: 1,
   defaultMode: "sync",
@@ -109,7 +116,7 @@ export const DEFAULT_CONFIG: Readonly<HcSubagentsConfig> = Object.freeze({
   retentionDays: 14,
   wakeOnSettle: true,
   resultSummarizer: "off",
-  excludeTools: ["hc_subagent", "hc_subagent_control"],
+  excludeTools: [...SUBAGENT_TOOL_NAMES],
   exposure: "direct",
   intertool: {
     exposeService: true,
@@ -120,7 +127,7 @@ export const DEFAULT_CONFIG: Readonly<HcSubagentsConfig> = Object.freeze({
     status: "detail" as UiStatusMode,
     plan: "on" as UiPlanMode,
   },
-  hc: {
+  herdrCore: {
     socketPath: null,
     parentTerminal: null,
   },
@@ -135,10 +142,10 @@ export interface ConfigWarning {
   value?: unknown;
 }
 
-export type ConfigLayer = Omit<Partial<HcSubagentsConfig>, "intertool" | "hc" | "ui"> & {
+export type ConfigLayer = Omit<Partial<InteractiveSubagentsConfig>, "intertool" | "herdrCore" | "ui"> & {
   intertool?: Partial<IntertoolConfig>;
   ui?: Partial<UiConfig>;
-  hc?: Partial<HcConnectionConfig>;
+  herdrCore?: Partial<HerdrCoreConnectionConfig>;
 };
 
 export interface ValidationResult {
@@ -155,13 +162,13 @@ const RESULT_SUMMARIZER_MODES: readonly ResultSummarizerMode[] = ["off", "model"
 const UI_STATUS_MODES: readonly UiStatusMode[] = ["off", "count", "detail"];
 const UI_PLAN_MODES: readonly UiPlanMode[] = ["on", "off"];
 
-export function cloneDefaultConfig(): HcSubagentsConfig {
+export function cloneDefaultConfig(): InteractiveSubagentsConfig {
   return {
     ...DEFAULT_CONFIG,
     excludeTools: [...DEFAULT_CONFIG.excludeTools],
     intertool: { ...DEFAULT_CONFIG.intertool },
     ui: { ...DEFAULT_CONFIG.ui },
-    hc: { ...DEFAULT_CONFIG.hc },
+    herdrCore: { ...DEFAULT_CONFIG.herdrCore },
   };
 }
 
@@ -171,7 +178,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function validateBoolean(
   raw: Record<string, unknown>,
-  key: keyof HcSubagentsConfig,
+  key: keyof InteractiveSubagentsConfig,
   source: ConfigSource,
   warnings: ConfigWarning[],
 ): boolean | undefined {
@@ -184,7 +191,7 @@ function validateBoolean(
 
 function validateInteger(
   raw: Record<string, unknown>,
-  key: keyof HcSubagentsConfig,
+  key: keyof InteractiveSubagentsConfig,
   source: ConfigSource,
   warnings: ConfigWarning[],
   min: number,
@@ -199,7 +206,7 @@ function validateInteger(
 
 function validateEnum<T extends string>(
   raw: Record<string, unknown>,
-  key: keyof HcSubagentsConfig,
+  key: keyof InteractiveSubagentsConfig,
   source: ConfigSource,
   warnings: ConfigWarning[],
   allowed: readonly T[],
@@ -213,7 +220,7 @@ function validateEnum<T extends string>(
 
 function validateStringArray(
   raw: Record<string, unknown>,
-  key: keyof HcSubagentsConfig,
+  key: keyof InteractiveSubagentsConfig,
   source: ConfigSource,
   warnings: ConfigWarning[],
 ): string[] | undefined {
@@ -270,30 +277,46 @@ function validateSocketPath(value: string): string | null {
   return /^(?:\/|\\\\\.\\pipe\\)/.test(value) ? null : "expected an absolute socket path";
 }
 
-function validateHc(
+function validateHerdrCore(
   raw: Record<string, unknown>,
   source: ConfigSource,
   warnings: ConfigWarning[],
-): Partial<HcConnectionConfig> | undefined {
-  if (!("hc" in raw)) return undefined;
-  const value = raw.hc;
-  if (!isRecord(value)) {
-    warnings.push({ source, field: "hc", message: "expected an object", value });
-    return undefined;
-  }
-  const result: Partial<HcConnectionConfig> = {};
-  const socketPath = validateOptionalString(value, "socketPath", "hc.socketPath", source, warnings, validateSocketPath);
-  if (socketPath !== undefined) result.socketPath = socketPath;
-  const parentTerminal = validateOptionalString(
-    value,
-    "parentTerminal",
-    "hc.parentTerminal",
-    source,
-    warnings,
-    validateParentTerminal,
-  );
-  if (parentTerminal !== undefined) result.parentTerminal = parentTerminal;
-  return result;
+): Partial<HerdrCoreConnectionConfig> | undefined {
+  const result: Partial<HerdrCoreConnectionConfig> = {};
+  let found = false;
+
+  const read = (key: "herdrCore" | "hc"): void => {
+    if (!(key in raw)) return;
+    const value = raw[key];
+    if (!isRecord(value)) {
+      warnings.push({ source, field: key, message: "expected an object", value });
+      return;
+    }
+    found = true;
+    const socketPath = validateOptionalString(
+      value,
+      "socketPath",
+      `${key}.socketPath`,
+      source,
+      warnings,
+      validateSocketPath,
+    );
+    if (socketPath !== undefined) result.socketPath = socketPath;
+    const parentTerminal = validateOptionalString(
+      value,
+      "parentTerminal",
+      `${key}.parentTerminal`,
+      source,
+      warnings,
+      validateParentTerminal,
+    );
+    if (parentTerminal !== undefined) result.parentTerminal = parentTerminal;
+  };
+
+  // Legacy `hc` first, canonical `herdrCore` second, so the new key wins per field.
+  read("hc");
+  read("herdrCore");
+  return found ? result : undefined;
 }
 
 function validateUi(
@@ -368,15 +391,15 @@ export function validateConfig(raw: unknown, source: ConfigSource): ValidationRe
   }
 
   const value: ConfigLayer = {};
-  const integer = (key: keyof HcSubagentsConfig, min: number, max: number) => {
+  const integer = (key: keyof InteractiveSubagentsConfig, min: number, max: number) => {
     const parsed = validateInteger(raw, key, source, warnings, min, max);
     if (parsed !== undefined) (value as Record<string, unknown>)[key] = parsed;
   };
-  const boolean = (key: keyof HcSubagentsConfig) => {
+  const boolean = (key: keyof InteractiveSubagentsConfig) => {
     const parsed = validateBoolean(raw, key, source, warnings);
     if (parsed !== undefined) (value as Record<string, unknown>)[key] = parsed;
   };
-  const enumeration = <T extends string>(key: keyof HcSubagentsConfig, allowed: readonly T[]) => {
+  const enumeration = <T extends string>(key: keyof InteractiveSubagentsConfig, allowed: readonly T[]) => {
     const parsed = validateEnum(raw, key, source, warnings, allowed);
     if (parsed !== undefined) (value as Record<string, unknown>)[key] = parsed;
   };
@@ -409,42 +432,76 @@ export function validateConfig(raw: unknown, source: ConfigSource): ValidationRe
   const ui = validateUi(raw, source, warnings);
   if (ui !== undefined) value.ui = ui;
 
-  const hc = validateHc(raw, source, warnings);
-  if (hc !== undefined) value.hc = hc;
+  const herdrCore = validateHerdrCore(raw, source, warnings);
+  if (herdrCore !== undefined) value.herdrCore = herdrCore;
 
   return { value, warnings };
 }
 
 /** Apply one validated layer over a base config. */
-export function applyConfigLayer(base: HcSubagentsConfig, layer: ConfigLayer): HcSubagentsConfig {
+export function applyConfigLayer(base: InteractiveSubagentsConfig, layer: ConfigLayer): InteractiveSubagentsConfig {
   return {
     ...base,
     ...layer,
     excludeTools: layer.excludeTools ? [...layer.excludeTools] : [...base.excludeTools],
     intertool: layer.intertool ? { ...base.intertool, ...layer.intertool } : { ...base.intertool },
     ui: layer.ui ? { ...base.ui, ...layer.ui } : { ...base.ui },
-    hc: layer.hc ? { ...base.hc, ...layer.hc } : { ...base.hc },
+    herdrCore: layer.herdrCore ? { ...base.herdrCore, ...layer.herdrCore } : { ...base.herdrCore },
   };
 }
 
 const INTEGER_ENV_FIELDS: Array<{
   env: string;
+  legacy: readonly string[];
   field: "maxConcurrency" | "waitTimeoutMs" | "startupTimeoutMs" | "pollIntervalMs";
   min: number;
   max: number;
 }> = [
-  { env: "PI_HC_SUBAGENTS_MAX_CONCURRENCY", field: "maxConcurrency", min: 1, max: 16 },
-  { env: "PI_HC_SUBAGENTS_WAIT_TIMEOUT_MS", field: "waitTimeoutMs", min: 1_000, max: 1_800_000 },
-  { env: "PI_HC_SUBAGENTS_STARTUP_TIMEOUT_MS", field: "startupTimeoutMs", min: 1_000, max: 600_000 },
-  { env: "PI_HC_SUBAGENTS_POLL_MS", field: "pollIntervalMs", min: 250, max: 60_000 },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_MAX_CONCURRENCY",
+    legacy: ["PI_HC_SUBAGENTS_MAX_CONCURRENCY"],
+    field: "maxConcurrency",
+    min: 1,
+    max: 16,
+  },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_WAIT_TIMEOUT_MS",
+    legacy: ["PI_HC_SUBAGENTS_WAIT_TIMEOUT_MS"],
+    field: "waitTimeoutMs",
+    min: 1_000,
+    max: 1_800_000,
+  },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_STARTUP_TIMEOUT_MS",
+    legacy: ["PI_HC_SUBAGENTS_STARTUP_TIMEOUT_MS"],
+    field: "startupTimeoutMs",
+    min: 1_000,
+    max: 600_000,
+  },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_POLL_MS",
+    legacy: ["PI_HC_SUBAGENTS_POLL_MS"],
+    field: "pollIntervalMs",
+    min: 250,
+    max: 60_000,
+  },
 ];
 
 const BOOLEAN_ENV_FIELDS: Array<{
   env: string;
+  legacy: readonly string[];
   field: "wakeOnSettle" | "sweepFinishedTerminals";
 }> = [
-  { env: "PI_HC_SUBAGENTS_WAKE_ON_SETTLE", field: "wakeOnSettle" },
-  { env: "PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS", field: "sweepFinishedTerminals" },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE",
+    legacy: ["PI_HC_SUBAGENTS_WAKE_ON_SETTLE"],
+    field: "wakeOnSettle",
+  },
+  {
+    env: "PI_INTERACTIVE_SUBAGENTS_SWEEP_FINISHED_TERMINALS",
+    legacy: ["PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS"],
+    field: "sweepFinishedTerminals",
+  },
 ];
 
 /** Parse environment overrides. Only the documented variables are honored. */
@@ -452,8 +509,8 @@ export function envOverrides(env: NodeJS.ProcessEnv): ValidationResult {
   const warnings: ConfigWarning[] = [];
   const value: ConfigLayer = {};
 
-  for (const { env: name, field, min, max } of INTEGER_ENV_FIELDS) {
-    const rawValue = env[name];
+  for (const { env: name, legacy, field, min, max } of INTEGER_ENV_FIELDS) {
+    const rawValue = envValue(env, name, ...legacy);
     if (rawValue === undefined || rawValue === "") continue;
     const parsed = Number(rawValue);
     if (Number.isInteger(parsed) && parsed >= min && parsed <= max) {
@@ -468,8 +525,8 @@ export function envOverrides(env: NodeJS.ProcessEnv): ValidationResult {
     }
   }
 
-  for (const { env: name, field } of BOOLEAN_ENV_FIELDS) {
-    const raw = env[name];
+  for (const { env: name, legacy, field } of BOOLEAN_ENV_FIELDS) {
+    const raw = envValue(env, name, ...legacy);
     if (raw === undefined || raw === "") continue;
     if (raw === "1" || raw === "true") value[field] = true;
     else if (raw === "0" || raw === "false") value[field] = false;
@@ -483,55 +540,67 @@ export function envOverrides(env: NodeJS.ProcessEnv): ValidationResult {
     }
   }
 
-  const scope = env.PI_HC_SUBAGENTS_AGENT_SCOPE;
+  const scope = envValue(env, "PI_INTERACTIVE_SUBAGENTS_AGENT_SCOPE", "PI_HC_SUBAGENTS_AGENT_SCOPE");
   if (scope !== undefined && scope !== "") {
     if ((AGENT_SCOPES as readonly string[]).includes(scope)) value.agentScope = scope as AgentScope;
     else {
       warnings.push({
         source: "env",
-        field: "PI_HC_SUBAGENTS_AGENT_SCOPE",
+        field: "PI_INTERACTIVE_SUBAGENTS_AGENT_SCOPE",
         message: `expected one of ${AGENT_SCOPES.join(", ")}`,
         value: scope,
       });
     }
   }
 
-  const resultSummarizer = env.PI_HC_SUBAGENTS_RESULT_SUMMARIZER;
+  const resultSummarizer = envValue(
+    env,
+    "PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER",
+    "PI_HC_SUBAGENTS_RESULT_SUMMARIZER",
+  );
   if (resultSummarizer !== undefined && resultSummarizer !== "") {
     if ((RESULT_SUMMARIZER_MODES as readonly string[]).includes(resultSummarizer)) {
       value.resultSummarizer = resultSummarizer as ResultSummarizerMode;
     } else {
       warnings.push({
         source: "env",
-        field: "PI_HC_SUBAGENTS_RESULT_SUMMARIZER",
+        field: "PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER",
         message: `expected one of ${RESULT_SUMMARIZER_MODES.join(", ")}`,
         value: resultSummarizer,
       });
     }
   }
 
-  const socketPath = env.PI_HC_SUBAGENTS_SOCKET?.trim();
+  const socketPath = envValue(
+    env,
+    "PI_INTERACTIVE_SUBAGENTS_SOCKET",
+    "PI_HC_SUBAGENTS_SOCKET",
+  )?.trim();
   if (socketPath) {
     const problem = validateSocketPath(socketPath);
-    if (problem === null) value.hc = { ...value.hc, socketPath };
+    if (problem === null) value.herdrCore = { ...value.herdrCore, socketPath };
     else {
       warnings.push({
         source: "env",
-        field: "PI_HC_SUBAGENTS_SOCKET",
+        field: "PI_INTERACTIVE_SUBAGENTS_SOCKET",
         message: problem,
         value: socketPath,
       });
     }
   }
 
-  const parentTerminal = env.PI_HC_SUBAGENTS_PARENT_TERMINAL?.trim();
+  const parentTerminal = envValue(
+    env,
+    "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL",
+    "PI_HC_SUBAGENTS_PARENT_TERMINAL",
+  )?.trim();
   if (parentTerminal) {
     const problem = validateParentTerminal(parentTerminal);
-    if (problem === null) value.hc = { ...value.hc, parentTerminal };
+    if (problem === null) value.herdrCore = { ...value.herdrCore, parentTerminal };
     else {
       warnings.push({
         source: "env",
-        field: "PI_HC_SUBAGENTS_PARENT_TERMINAL",
+        field: "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL",
         message: problem,
         value: parentTerminal,
       });
@@ -542,6 +611,6 @@ export function envOverrides(env: NodeJS.ProcessEnv): ValidationResult {
 }
 
 export function isDebugEnabled(env: NodeJS.ProcessEnv): boolean {
-  const value = env.PI_HC_SUBAGENTS_DEBUG;
+  const value = envValue(env, "PI_INTERACTIVE_SUBAGENTS_DEBUG", "PI_HC_SUBAGENTS_DEBUG");
   return value === "1" || value === "true";
 }

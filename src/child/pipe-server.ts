@@ -9,7 +9,7 @@
 import { chmod, lstat, unlink } from "node:fs/promises";
 import net from "node:net";
 
-import { HcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError } from "../core/error.ts";
 import { splitCompleteLines } from "../core/jsonl.ts";
 import {
   MAX_PIPE_FRAME_BYTES,
@@ -94,7 +94,7 @@ export class ChildPipeServer {
 
   async start(): Promise<void> {
     const issue = validatePipeName(this.#options.name);
-    if (issue) throw new HcSubagentError("validation", issue);
+    if (issue) throw new InteractiveSubagentError("validation", issue);
     if (this.#server) return;
     await this.#prepareSocketPath();
 
@@ -119,7 +119,7 @@ export class ChildPipeServer {
       await this.stop().catch(() => {});
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "EADDRINUSE") {
-        throw new HcSubagentError("unavailable", `private pipe is already in use: ${this.path}`, {
+        throw new InteractiveSubagentError("unavailable", `private pipe is already in use: ${this.path}`, {
           cause: error,
         });
       }
@@ -156,7 +156,7 @@ export class ChildPipeServer {
       throw toPipeError(error);
     }
     if (typeof process.getuid === "function" && info.uid !== process.getuid()) {
-      throw new HcSubagentError("unavailable", "private pipe socket is owned by another user");
+      throw new InteractiveSubagentError("unavailable", "private pipe socket is owned by another user");
     }
     if (!info.isSocket()) {
       await unlink(this.path);
@@ -167,7 +167,7 @@ export class ChildPipeServer {
       return;
     }
     if (await canConnect(this.path)) {
-      throw new HcSubagentError("unavailable", `private pipe is already in use: ${this.path}`);
+      throw new InteractiveSubagentError("unavailable", `private pipe is already in use: ${this.path}`);
     }
     await unlink(this.path);
   }
@@ -223,7 +223,7 @@ export class ChildPipeServer {
           socket,
           errorFrame(request.id, error.code, error.message, { kind: error.kind, hint: error.hint }),
         );
-      } else if (error instanceof HcSubagentError) {
+      } else if (error instanceof InteractiveSubagentError) {
         this.#write(socket, errorFrame(request.id, error.code, error.message, { hint: error.hint }));
       } else {
         this.#write(socket, errorFrame(request.id, "unknown", errorMessage(error)));
@@ -267,9 +267,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function toPipeError(error: unknown): HcSubagentError {
-  if (error instanceof HcSubagentError) return error;
-  return new HcSubagentError("unavailable", errorMessage(error), { cause: error });
+function toPipeError(error: unknown): InteractiveSubagentError {
+  if (error instanceof InteractiveSubagentError) return error;
+  return new InteractiveSubagentError("unavailable", errorMessage(error), { cause: error });
 }
 
 export type { PipeRequestType };

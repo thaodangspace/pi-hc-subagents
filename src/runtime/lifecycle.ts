@@ -9,7 +9,7 @@
 import path from "node:path";
 
 import { updateRunMetadataFile } from "../child/child-spawn.ts";
-import { HcSubagentError, toHcSubagentError } from "../core/error.ts";
+import { InteractiveSubagentError, toInteractiveSubagentError } from "../core/error.ts";
 import type { ToolSession } from "../tools/session.ts";
 import type { SubagentRecord } from "./types.ts";
 
@@ -27,7 +27,7 @@ export async function shutdownOwnedChildren(session: ToolSession): Promise<Shutd
     records.map(async (record) => {
       if (!record.terminal) return;
       try {
-        await session.runtime.core.kill(record.terminal);
+        await session.runtime.backend.kill(record.terminal);
         killed.push(record.terminal);
         if (record.state !== "completed" && record.state !== "failed") {
           const nowIso = new Date().toISOString();
@@ -51,12 +51,12 @@ export async function shutdownOwnedChildren(session: ToolSession): Promise<Shutd
           }
         }
       } catch (error) {
-        const normalized = toHcSubagentError(error);
+        const normalized = toInteractiveSubagentError(error);
         if (normalized.code === "not_found" || normalized.code === "finished") return;
         failed.push({ terminal: record.terminal, error: normalized.message });
       }
       if (shouldRemoveOnShutdown(session, record)) {
-        await session.runtime.core.remove(record.terminal).catch(() => {});
+        await session.runtime.backend.remove(record.terminal).catch(() => {});
       }
     }),
   );
@@ -88,15 +88,15 @@ export async function cleanupFinishedChild(
   session.settleHints?.close(record.childId);
   if (!options.remove) return;
   try {
-    await session.runtime.core.kill(record.terminal);
+    await session.runtime.backend.kill(record.terminal);
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     if (normalized.code !== "not_found" && normalized.code !== "finished") throw normalized;
   }
   try {
-    await session.runtime.core.remove(record.terminal);
+    await session.runtime.backend.remove(record.terminal);
   } catch (error) {
-    const normalized = toHcSubagentError(error);
+    const normalized = toInteractiveSubagentError(error);
     if (normalized.code !== "not_found" && normalized.code !== "finished") throw normalized;
   }
 }
@@ -108,6 +108,6 @@ export function isSafeToRemove(record: SubagentRecord): boolean {
 
 export function assertOwned(session: ToolSession, record: SubagentRecord): void {
   if (record.parentSessionId !== session.runtime.parentSessionId) {
-    throw new HcSubagentError("not_found", `child ${record.childId} does not belong to this session`);
+    throw new InteractiveSubagentError("not_found", `child ${record.childId} does not belong to this session`);
   }
 }

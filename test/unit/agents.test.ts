@@ -10,7 +10,7 @@ import {
   resolveAgent,
   validateAgentForSpawn,
 } from "../../src/agents/agents.ts";
-import { HcSubagentError } from "../../src/core/error.ts";
+import { InteractiveSubagentError } from "../../src/core/error.ts";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/agents");
 const userAgentDir = path.join(fixtures, "user");
@@ -131,7 +131,7 @@ test("validateAgentForSpawn uses the tool set after disallowedTools", () => {
   );
   assert.throws(
     () => validateAgentForSpawn({ ...base, disallowedTools: ["read", "grep", "find", "ls"] }, { trusted: true }),
-    (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+    (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
   );
 
   // A write agent with an explicit allowlist cannot fall back to pi defaults.
@@ -146,7 +146,7 @@ test("validateAgentForSpawn uses the tool set after disallowedTools", () => {
         },
         { trusted: true },
       ),
-    (error: unknown) => error instanceof HcSubagentError && /no tools left/.test(error.message),
+    (error: unknown) => error instanceof InteractiveSubagentError && /no tools left/.test(error.message),
   );
 });
 
@@ -170,7 +170,7 @@ test("project agents are not loaded when the project is untrusted", async () => 
   assert.equal(result.projectAgentsSkipped, true);
   assert.throws(
     () => resolveAgent(result, "reviewer"),
-    (error: unknown) => error instanceof HcSubagentError && error.code === "not_found",
+    (error: unknown) => error instanceof InteractiveSubagentError && error.code === "not_found",
   );
 });
 
@@ -193,7 +193,7 @@ test("validateAgentForSpawn rejects read-only agents with write tools", () => {
   };
   assert.throws(
     () => validateAgentForSpawn(agent, { trusted: true }),
-    (error: unknown) => error instanceof HcSubagentError && error.code === "validation",
+    (error: unknown) => error instanceof InteractiveSubagentError && error.code === "validation",
   );
   assert.doesNotThrow(() => validateAgentForSpawn({ ...agent, tools: ["read"] }, { trusted: true }));
 });
@@ -203,7 +203,7 @@ test("unknown agents list the available names", async () => {
   assert.throws(
     () => resolveAgent(result, "missing"),
     (error: unknown) =>
-      error instanceof HcSubagentError && error.code === "not_found" && /available:/.test(error.message),
+      error instanceof InteractiveSubagentError && error.code === "not_found" && /available:/.test(error.message),
   );
 });
 

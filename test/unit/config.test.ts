@@ -35,7 +35,7 @@ test("defaults match the approved configuration", () => {
   assert.equal(DEFAULT_CONFIG.sweepFinishedTerminals, true);
   assert.equal(DEFAULT_CONFIG.retentionDays, 14);
   assert.equal(DEFAULT_CONFIG.wakeOnSettle, true);
-  assert.deepEqual(DEFAULT_CONFIG.excludeTools, ["hc_subagent", "hc_subagent_control"]);
+  assert.deepEqual(DEFAULT_CONFIG.excludeTools, ["interactive_subagent", "interactive_subagent_control"]);
   assert.equal(DEFAULT_CONFIG.exposure, "direct");
   assert.deepEqual(DEFAULT_CONFIG.intertool, {
     exposeService: true,
@@ -43,7 +43,7 @@ test("defaults match the approved configuration", () => {
     includeTaskPreview: false,
   });
   assert.deepEqual(DEFAULT_CONFIG.ui, { status: "detail", plan: "on" });
-  assert.deepEqual(DEFAULT_CONFIG.hc, { socketPath: null, parentTerminal: null });
+  assert.deepEqual(DEFAULT_CONFIG.herdrCore, { socketPath: null, parentTerminal: null });
 });
 
 test("precedence is env > project > global > defaults", async () => {
@@ -51,31 +51,74 @@ test("precedence is env > project > global > defaults", async () => {
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), {
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), {
       maxConcurrency: 2,
       waitTimeoutMs: 120_000,
       defaultMode: "async",
-      hc: { socketPath: "/tmp/global.sock", parentTerminal: "t1" },
+      herdrCore: { socketPath: "/tmp/global.sock", parentTerminal: "t1" },
     });
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), {
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), {
       maxConcurrency: 3,
       cleanup: "remove",
-      hc: { parentTerminal: "t2" },
+      herdrCore: { parentTerminal: "t2" },
     });
 
     const loaded = await loadConfig({
       cwd,
       trusted: true,
       agentDir,
-      env: { PI_HC_SUBAGENTS_MAX_CONCURRENCY: "5", PI_HC_SUBAGENTS_SOCKET: "/tmp/env.sock" },
+      env: { PI_INTERACTIVE_SUBAGENTS_MAX_CONCURRENCY: "5", PI_INTERACTIVE_SUBAGENTS_SOCKET: "/tmp/env.sock" },
     });
     assert.equal(loaded.config.maxConcurrency, 5);
     assert.equal(loaded.config.waitTimeoutMs, 120_000);
     assert.equal(loaded.config.defaultMode, "async");
     assert.equal(loaded.config.cleanup, "remove");
-    assert.deepEqual(loaded.config.hc, { socketPath: "/tmp/env.sock", parentTerminal: "t2" });
+    assert.deepEqual(loaded.config.herdrCore, { socketPath: "/tmp/env.sock", parentTerminal: "t2" });
     assert.equal(loaded.warnings.length, 0);
     assert.equal(loaded.paths.projectIgnored, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a legacy config file is read only when the canonical file is absent", async () => {
+  const root = await scratch();
+  try {
+    const agentDir = path.join(root, "agent");
+    const cwd = path.join(root, "repo");
+    await writeJson(path.join(agentDir, "hc-subagents.json"), { maxConcurrency: 2, hc: { socketPath: "/tmp/old.sock" } });
+
+    const legacy = await loadConfig({ cwd, trusted: true, agentDir, env: {} });
+    assert.equal(legacy.config.maxConcurrency, 2);
+    assert.deepEqual(legacy.config.herdrCore, { socketPath: "/tmp/old.sock", parentTerminal: null });
+    assert.ok(legacy.paths.legacyGlobal?.endsWith("hc-subagents.json"));
+    assert.match(formatConfigDiagnostics(legacy), /legacy config in use/);
+
+    // A canonical file wins outright: two files for one scope would need an
+    // ordering rule, so the legacy file is not merged.
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), { maxConcurrency: 7 });
+    const canonical = await loadConfig({ cwd, trusted: true, agentDir, env: {} });
+    assert.equal(canonical.config.maxConcurrency, 7);
+    assert.equal(canonical.paths.legacyGlobal, null);
+    assert.doesNotMatch(formatConfigDiagnostics(canonical), /legacy config in use/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a legacy project config still needs project trust", async () => {
+  const root = await scratch();
+  try {
+    const agentDir = path.join(root, "agent");
+    const cwd = path.join(root, "repo");
+    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { maxConcurrency: 9 });
+
+    const untrusted = await loadConfig({ cwd, trusted: false, agentDir, env: {} });
+    assert.equal(untrusted.config.maxConcurrency, DEFAULT_CONFIG.maxConcurrency);
+    assert.equal(untrusted.paths.projectIgnored, true);
+
+    const trusted = await loadConfig({ cwd, trusted: true, agentDir, env: {} });
+    assert.equal(trusted.config.maxConcurrency, 9);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -86,8 +129,8 @@ test("an untrusted project config is ignored", async () => {
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), { maxConcurrency: 2 });
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { maxConcurrency: 9, cleanup: "remove" });
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), { maxConcurrency: 2 });
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), { maxConcurrency: 9, cleanup: "remove" });
 
     const loaded = await loadConfig({ cwd, trusted: false, agentDir, env: {} });
     assert.equal(loaded.config.maxConcurrency, 2);
@@ -103,7 +146,7 @@ test("invalid known fields warn once and keep the lower-precedence value", async
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), {
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), {
       maxConcurrency: 99,
       pollIntervalMs: "fast",
       agentScope: "everyone",
@@ -131,7 +174,7 @@ test("malformed config files warn without crashing", async () => {
   try {
     const agentDir = path.join(root, "agent");
     await mkdir(agentDir, { recursive: true });
-    await writeFile(path.join(agentDir, "hc-subagents.json"), "{not json", "utf8");
+    await writeFile(path.join(agentDir, "interactive-subagents.json"), "{not json", "utf8");
     const loaded = await loadConfig({ cwd: root, trusted: true, agentDir, env: {} });
     assert.equal(loaded.config.maxConcurrency, DEFAULT_CONFIG.maxConcurrency);
     assert.equal(loaded.warnings[0]?.source, "global");
@@ -142,9 +185,9 @@ test("malformed config files warn without crashing", async () => {
 
 test("environment overrides accept valid values and warn about invalid ones", () => {
   const valid = envOverrides({
-    PI_HC_SUBAGENTS_MAX_CONCURRENCY: "8",
-    PI_HC_SUBAGENTS_WAIT_TIMEOUT_MS: "900000",
-    PI_HC_SUBAGENTS_AGENT_SCOPE: "both",
+    PI_INTERACTIVE_SUBAGENTS_MAX_CONCURRENCY: "8",
+    PI_INTERACTIVE_SUBAGENTS_WAIT_TIMEOUT_MS: "900000",
+    PI_INTERACTIVE_SUBAGENTS_AGENT_SCOPE: "both",
   });
   assert.deepEqual(valid.warnings, []);
   assert.equal(valid.value.maxConcurrency, 8);
@@ -152,9 +195,9 @@ test("environment overrides accept valid values and warn about invalid ones", ()
   assert.equal(valid.value.agentScope, "both");
 
   const invalid = envOverrides({
-    PI_HC_SUBAGENTS_MAX_CONCURRENCY: "0",
-    PI_HC_SUBAGENTS_POLL_MS: "5",
-    PI_HC_SUBAGENTS_AGENT_SCOPE: "all",
+    PI_INTERACTIVE_SUBAGENTS_MAX_CONCURRENCY: "0",
+    PI_INTERACTIVE_SUBAGENTS_POLL_MS: "5",
+    PI_INTERACTIVE_SUBAGENTS_AGENT_SCOPE: "all",
   });
   assert.equal(invalid.value.maxConcurrency, undefined);
   assert.equal(invalid.value.pollIntervalMs, undefined);
@@ -210,44 +253,71 @@ test("validateConfig ignores unknown fields and deep-merges intertool", () => {
   assert.deepEqual(result.warnings, []);
 });
 
-test("hc connection settings validate paths and terminal ids", () => {
+test("herdrCore connection settings validate paths and terminal ids", () => {
   const valid = validateConfig(
-    { hc: { socketPath: " /tmp/core.sock ", parentTerminal: "t7" } },
+    { herdrCore: { socketPath: " /tmp/core.sock ", parentTerminal: "t7" } },
     "global",
   );
-  assert.deepEqual(valid.value.hc, { socketPath: "/tmp/core.sock", parentTerminal: "t7" });
+  assert.deepEqual(valid.value.herdrCore, { socketPath: "/tmp/core.sock", parentTerminal: "t7" });
   assert.deepEqual(valid.warnings, []);
 
-  const cleared = validateConfig({ hc: { socketPath: null, parentTerminal: null } }, "global");
-  assert.deepEqual(cleared.value.hc, { socketPath: null, parentTerminal: null });
+  const cleared = validateConfig({ herdrCore: { socketPath: null, parentTerminal: null } }, "global");
+  assert.deepEqual(cleared.value.herdrCore, { socketPath: null, parentTerminal: null });
 
   const invalid = validateConfig(
-    { hc: { socketPath: "relative.sock", parentTerminal: "not a terminal" } },
+    { herdrCore: { socketPath: "relative.sock", parentTerminal: "not a terminal" } },
     "global",
   );
-  assert.deepEqual(invalid.value.hc, {});
+  assert.deepEqual(invalid.value.herdrCore, {});
   assert.deepEqual(
     invalid.warnings.map((warning) => warning.field),
-    ["hc.socketPath", "hc.parentTerminal"],
+    ["herdrCore.socketPath", "herdrCore.parentTerminal"],
   );
+});
+
+test("the legacy hc connection key is read as a fallback and the new key wins per field", () => {
+  const legacyOnly = validateConfig({ hc: { socketPath: "/tmp/old.sock", parentTerminal: "t1" } }, "global");
+  assert.deepEqual(legacyOnly.value.herdrCore, { socketPath: "/tmp/old.sock", parentTerminal: "t1" });
+  assert.deepEqual(legacyOnly.warnings, []);
+
+  const both = validateConfig(
+    {
+      hc: { socketPath: "/tmp/old.sock", parentTerminal: "t1" },
+      herdrCore: { socketPath: "/tmp/new.sock" },
+    },
+    "project",
+  );
+  assert.deepEqual(both.value.herdrCore, { socketPath: "/tmp/new.sock", parentTerminal: "t1" });
+});
+
+test("a canonical env value beats a legacy one", () => {
+  const parsed = envOverrides({
+    PI_INTERACTIVE_SUBAGENTS_MAX_CONCURRENCY: "3",
+    PI_HC_SUBAGENTS_MAX_CONCURRENCY: "9",
+    PI_HC_SUBAGENTS_SOCKET: "/tmp/old.sock",
+    PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "0",
+  });
+  assert.equal(parsed.value.maxConcurrency, 3);
+  assert.equal(parsed.value.wakeOnSettle, false);
+  assert.deepEqual(parsed.value.herdrCore, { socketPath: "/tmp/old.sock" });
 });
 
 test("hc connection env overrides are validated", () => {
   const valid = envOverrides({
-    PI_HC_SUBAGENTS_SOCKET: "/tmp/core.sock",
-    PI_HC_SUBAGENTS_PARENT_TERMINAL: "t9",
+    PI_INTERACTIVE_SUBAGENTS_SOCKET: "/tmp/core.sock",
+    PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL: "t9",
   });
-  assert.deepEqual(valid.value.hc, { socketPath: "/tmp/core.sock", parentTerminal: "t9" });
+  assert.deepEqual(valid.value.herdrCore, { socketPath: "/tmp/core.sock", parentTerminal: "t9" });
   assert.deepEqual(valid.warnings, []);
 
   const invalid = envOverrides({
-    PI_HC_SUBAGENTS_SOCKET: "core.sock",
-    PI_HC_SUBAGENTS_PARENT_TERMINAL: "two words",
+    PI_INTERACTIVE_SUBAGENTS_SOCKET: "core.sock",
+    PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL: "two words",
   });
-  assert.equal(invalid.value.hc, undefined);
+  assert.equal(invalid.value.herdrCore, undefined);
   assert.deepEqual(
     invalid.warnings.map((warning) => warning.field),
-    ["PI_HC_SUBAGENTS_SOCKET", "PI_HC_SUBAGENTS_PARENT_TERMINAL"],
+    ["PI_INTERACTIVE_SUBAGENTS_SOCKET", "PI_INTERACTIVE_SUBAGENTS_PARENT_TERMINAL"],
   );
 });
 
@@ -267,19 +337,19 @@ test("wakeOnSettle env override accepts 1/true/0/false and warns otherwise", () 
     ["0", false],
     ["false", false],
   ] as const) {
-    const parsed = envOverrides({ PI_HC_SUBAGENTS_WAKE_ON_SETTLE: raw });
+    const parsed = envOverrides({ PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: raw });
     assert.deepEqual(parsed.warnings, [], `no warning for ${raw}`);
     assert.equal(parsed.value.wakeOnSettle, expected);
   }
 
-  const invalid = envOverrides({ PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "maybe" });
+  const invalid = envOverrides({ PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: "maybe" });
   assert.equal(invalid.value.wakeOnSettle, undefined);
   assert.equal(invalid.warnings.length, 1);
   assert.equal(invalid.warnings[0]?.source, "env");
-  assert.equal(invalid.warnings[0]?.field, "PI_HC_SUBAGENTS_WAKE_ON_SETTLE");
+  assert.equal(invalid.warnings[0]?.field, "PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE");
 
   // An empty value is not an override at all.
-  assert.equal(envOverrides({ PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "" }).value.wakeOnSettle, undefined);
+  assert.equal(envOverrides({ PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: "" }).value.wakeOnSettle, undefined);
 });
 
 test("sweepFinishedTerminals defaults to true and takes file and env overrides", () => {
@@ -298,19 +368,19 @@ test("sweepFinishedTerminals defaults to true and takes file and env overrides",
     ["0", false],
     ["false", false],
   ] as const) {
-    const parsed = envOverrides({ PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS: raw });
+    const parsed = envOverrides({ PI_INTERACTIVE_SUBAGENTS_SWEEP_FINISHED_TERMINALS: raw });
     assert.deepEqual(parsed.warnings, [], `no warning for ${raw}`);
     assert.equal(parsed.value.sweepFinishedTerminals, expected);
   }
 
-  const invalidEnv = envOverrides({ PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS: "maybe" });
+  const invalidEnv = envOverrides({ PI_INTERACTIVE_SUBAGENTS_SWEEP_FINISHED_TERMINALS: "maybe" });
   assert.equal(invalidEnv.value.sweepFinishedTerminals, undefined);
-  assert.equal(invalidEnv.warnings[0]?.field, "PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS");
+  assert.equal(invalidEnv.warnings[0]?.field, "PI_INTERACTIVE_SUBAGENTS_SWEEP_FINISHED_TERMINALS");
 
   // Both boolean env overrides are independent.
   const both = envOverrides({
-    PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "0",
-    PI_HC_SUBAGENTS_SWEEP_FINISHED_TERMINALS: "0",
+    PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: "0",
+    PI_INTERACTIVE_SUBAGENTS_SWEEP_FINISHED_TERMINALS: "0",
   });
   assert.deepEqual(both.value, { wakeOnSettle: false, sweepFinishedTerminals: false });
 });
@@ -320,8 +390,8 @@ test("wakeOnSettle loads from a project config layer", async () => {
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), { wakeOnSettle: true });
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { wakeOnSettle: false });
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), { wakeOnSettle: true });
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), { wakeOnSettle: false });
 
     const loaded = await loadConfig({ cwd, trusted: true, agentDir, env: {} });
     assert.equal(loaded.config.wakeOnSettle, false);
@@ -331,7 +401,7 @@ test("wakeOnSettle loads from a project config layer", async () => {
       cwd,
       trusted: true,
       agentDir,
-      env: { PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "1" },
+      env: { PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: "1" },
     });
     assert.equal(enabled.config.wakeOnSettle, true);
 
@@ -339,7 +409,7 @@ test("wakeOnSettle loads from a project config layer", async () => {
       cwd,
       trusted: true,
       agentDir,
-      env: { PI_HC_SUBAGENTS_WAKE_ON_SETTLE: "on" },
+      env: { PI_INTERACTIVE_SUBAGENTS_WAKE_ON_SETTLE: "on" },
     });
     assert.equal(badEnv.config.wakeOnSettle, false, "an invalid env value keeps the project value");
     assert.equal(badEnv.warnings[0]?.source, "env");
@@ -365,8 +435,8 @@ test("resultSummarizer accepts off/model from a config file", async () => {
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), { resultSummarizer: "off" });
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { resultSummarizer: "model" });
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), { resultSummarizer: "off" });
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), { resultSummarizer: "model" });
 
     const loaded = await loadConfig({ cwd, trusted: true, agentDir, env: {} });
     assert.equal(loaded.config.resultSummarizer, "model");
@@ -376,18 +446,18 @@ test("resultSummarizer accepts off/model from a config file", async () => {
   }
 });
 
-test("PI_HC_SUBAGENTS_RESULT_SUMMARIZER overrides the config file", async () => {
+test("PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER overrides the config file", async () => {
   const root = await scratch();
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { resultSummarizer: "off" });
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), { resultSummarizer: "off" });
 
     const loaded = await loadConfig({
       cwd,
       trusted: true,
       agentDir,
-      env: { PI_HC_SUBAGENTS_RESULT_SUMMARIZER: "model" },
+      env: { PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER: "model" },
     });
     assert.equal(loaded.config.resultSummarizer, "model");
     assert.deepEqual(loaded.warnings, []);
@@ -406,18 +476,18 @@ test("an invalid resultSummarizer warns once and keeps the lower-precedence valu
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(cwd, ".pi", "hc-subagents.json"), { resultSummarizer: "model" });
+    await writeJson(path.join(cwd, ".pi", "interactive-subagents.json"), { resultSummarizer: "model" });
 
     const loaded = await loadConfig({
       cwd,
       trusted: true,
       agentDir,
-      env: { PI_HC_SUBAGENTS_RESULT_SUMMARIZER: "yes" },
+      env: { PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER: "yes" },
     });
     assert.equal(loaded.config.resultSummarizer, "model");
     assert.equal(loaded.warnings.length, 1);
     assert.equal(loaded.warnings[0]?.source, "env");
-    assert.equal(loaded.warnings[0]?.field, "PI_HC_SUBAGENTS_RESULT_SUMMARIZER");
+    assert.equal(loaded.warnings[0]?.field, "PI_INTERACTIVE_SUBAGENTS_RESULT_SUMMARIZER");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -428,10 +498,10 @@ test("config diagnostics include paths, warnings, and flags", async () => {
   try {
     const agentDir = path.join(root, "agent");
     const cwd = path.join(root, "repo");
-    await writeJson(path.join(agentDir, "hc-subagents.json"), { maxConcurrency: 99 });
+    await writeJson(path.join(agentDir, "interactive-subagents.json"), { maxConcurrency: 99 });
     const loaded = await loadConfig({ cwd, trusted: false, agentDir, env: {} });
     const text = formatConfigDiagnostics(loaded, { "agents.user": "/x" });
-    assert.match(text, /global: .*hc-subagents\.json/);
+    assert.match(text, /global: .*interactive-subagents\.json/);
     assert.match(text, /project: .*\(absent\)/);
     assert.match(text, /agents\.user: \/x/);
     assert.match(text, /maxConcurrency/);

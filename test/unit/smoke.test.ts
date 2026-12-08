@@ -33,7 +33,7 @@ test("the extension module loads with a mock pi API and registers no tools up fr
   assert.doesNotThrow(() => hcSubagentsExtension(pi));
   assert.deepEqual(registrations, [
     { kind: "handler", name: "before_agent_start" },
-    { kind: "command", name: "hc-subagents" },
+    { kind: "command", name: "interactive-subagents" },
     { kind: "handler", name: "session_start" },
     // The plan block follows the branch on /tree navigation.
     { kind: "handler", name: "session_tree" },

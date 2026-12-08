@@ -1,7 +1,7 @@
 /**
  * Shared data model for parent-side runs.
  */
-import type { TerminalRecord } from "../core/hc-types.ts";
+import type { TerminalSnapshot } from "../backend/terminal-backend.ts";
 import type { AgentAccess, AgentSourceKind, ThinkingLevel } from "../agents/agents.ts";
 
 export type { ThinkingLevel };
@@ -100,7 +100,7 @@ export interface SubagentRecord {
   labels: Record<string, string>;
   background: boolean;
   origin: string;
-  /** Backend that spawned this child; defaults to `hc-local` for local runs. */
+  /** Backend that spawned this child; defaults to `herdr-core` for local runs. */
   provider?: string;
   lastScreen?: string;
   /** How the settling observation arrived; only the settle path sets it. */
@@ -108,7 +108,7 @@ export interface SubagentRecord {
   error?: string;
 }
 
-export function coreStatusOf(terminal: TerminalRecord): CoreStatusWord {
+export function coreStatusOf(terminal: TerminalSnapshot): CoreStatusWord {
   const state = terminal.status?.state;
   if (state === "idle" || state === "working" || state === "done" || state === "blocked" || state === "error") {
     return state;

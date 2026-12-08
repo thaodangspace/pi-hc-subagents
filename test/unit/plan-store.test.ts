@@ -212,11 +212,11 @@ test("planAck names the working item and stays bounded", () => {
   assert.ok(ack.endsWith("…"));
 });
 
-function toolResultEntry(details: unknown, toolName = "hc_plan"): unknown {
+function toolResultEntry(details: unknown, toolName = "planing"): unknown {
   return { type: "message", message: { role: "toolResult", toolName, details, content: [{ type: "text", text: "ignore me" }] } };
 }
 
-test("selectLastPlan returns the newest hc_plan details on the branch", () => {
+test("selectLastPlan returns the newest planing details on the branch", () => {
   const entries = [
     toolResultEntry({ items: [{ title: "old", status: "todo" }] }),
     toolResultEntry({ items: [{ title: "new", status: "working" }] }),
@@ -226,10 +226,17 @@ test("selectLastPlan returns the newest hc_plan details on the branch", () => {
   assert.equal(restored?.items[0]?.title, "new");
 });
 
+test("selectLastPlan restores legacy hc_plan results until a newer planing result supersedes them", () => {
+  const legacy = { items: [{ title: "previous plan", status: "working" }] };
+  const entries = [toolResultEntry(legacy, "hc_plan")];
+  assert.deepEqual(selectLastPlan(entries), legacy);
+  assert.deepEqual(selectLastPlan([...entries, toolResultEntry({ items: [] })]), { items: [] });
+});
+
 test("selectLastPlan ignores other tools, missing details, and invalid payloads", () => {
   const entries = [
     toolResultEntry({ items: [{ title: "valid", status: "todo" }] }),
-    toolResultEntry({ items: [{ title: "wrong tool", status: "todo" }] }, "hc_subagent"),
+    toolResultEntry({ items: [{ title: "wrong tool", status: "todo" }] }, "interactive_subagent"),
     toolResultEntry(null),
     toolResultEntry({ items: [{ title: "two working", status: "working" }, { title: "b", status: "working" }] }),
     { type: "message" },
@@ -241,7 +248,7 @@ test("selectLastPlan ignores other tools, missing details, and invalid payloads"
 
 test("selectLastPlan never reads model-facing content", () => {
   const entries = [
-    { type: "message", message: { role: "toolResult", toolName: "hc_plan", content: [{ type: "text", text: "x" }] } },
+    { type: "message", message: { role: "toolResult", toolName: "planing", content: [{ type: "text", text: "x" }] } },
   ];
   assert.equal(selectLastPlan(entries), null);
 });

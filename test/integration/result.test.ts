@@ -67,11 +67,11 @@ test("fake child success parses to text, outcome, and usage and publishes result
       env: {
         ...process.env,
         ...isolated.env,
-        PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-        PI_HC_TEST_CHILD_MODE: "success",
+        PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+        PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "success",
       },
     });
-    const spawned = await spawnChild(isolated.core, plan);
+    const spawned = await spawnChild(isolated.backend, plan);
     const settled = await waitForTerminal(isolated.core, spawned.terminal.address, new Set(["done", "error"]));
     assert.equal(settled.status?.state, "done");
 
@@ -139,11 +139,11 @@ test("fake child provider error parses to a structured failure", { skip: !availa
       env: {
         ...process.env,
         ...isolated.env,
-        PI_HC_SUBAGENTS_TEST_CHILD: fakeChild,
-        PI_HC_TEST_CHILD_MODE: "error",
+        PI_INTERACTIVE_SUBAGENTS_TEST_CHILD: fakeChild,
+        PI_INTERACTIVE_SUBAGENTS_TEST_CHILD_MODE: "error",
       },
     });
-    const spawned = await spawnChild(isolated.core, plan);
+    const spawned = await spawnChild(isolated.backend, plan);
     const settled = await waitForTerminal(isolated.core, spawned.terminal.address, new Set(["error", "done"]));
     assert.equal(settled.status?.state, "error");
 
