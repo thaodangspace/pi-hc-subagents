@@ -1,0 +1,14 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/tools/paseo-tools.js
+# source-sha256: 9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b
+# source-bytes: 119119
+# lines: 919,920,921,922,923,924,925
+# note: the MCP create_agent input schema requires an initial prompt, so it cannot create a dormant child
+#
+  919|         initialPrompt: z
+  920|             .string()
+  921|             .trim()
+  922|             .min(1, "initialPrompt is required")
+  923|             .describe("Required first task to run immediately after creation."),
+  924|         background: z
+  925|             .boolean()

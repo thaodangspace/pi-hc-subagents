@@ -1,0 +1,25 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/agent.js
+# source-sha256: f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079
+# source-bytes: 101202
+# lines: 259,260,261,262,263,1171,1172,1173,1174,1175,1176,1177,1178,1179,1180,1181,1182,1183
+# note: resolvePiProjectTrustArgs and describePersistence (nativeHandle = absolute session JSONL)
+#
+  259| function resolvePiProjectTrustArgs(launchContext, config) {
+  260|     return launchContext?.approveProjectResources && config.internal !== true
+  261|         ? PI_PROJECT_TRUST_ARGS
+  262|         : undefined;
+  263| }
+ 1171|     describePersistence() {
+ 1172|         return {
+ 1173|             provider: this.provider,
+ 1174|             sessionId: this.state.sessionId,
+ 1175|             nativeHandle: this.persistedSessionFile ?? this.state.sessionFile,
+ 1176|             metadata: {
+ 1177|                 cwd: this.config.cwd,
+ 1178|                 ...(this.config.model ? { model: this.config.model } : {}),
+ 1179|                 ...(this.config.thinkingOptionId ? { thinkingOptionId: this.config.thinkingOptionId } : {}),
+ 1180|                 ...(this.currentModeId ? { modeId: this.currentModeId } : {}),
+ 1181|             },
+ 1182|         };
+ 1183|     }

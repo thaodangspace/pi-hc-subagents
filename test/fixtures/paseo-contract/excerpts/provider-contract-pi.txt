@@ -1,0 +1,22 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/provider-registry.js
+# source-sha256: 4c2bd91421a17a0cc3ef88b03d6e8dd42c7eab834b84a37364e1d80b6d1fd76c
+# source-bytes: 32131
+# lines: 28,29,30,31,32,476,477,478,479,480,481,482,483,484,485
+# note: pi advertises no exact MCP preapproval; toolPolicy is rejected for pi
+#
+   28|     copilot: { supportsExactMcpPreapproval: false, supportsLaunchWrap: true },
+   29|     opencode: { supportsExactMcpPreapproval: true, supportsLaunchWrap: true },
+   30|     pi: { supportsExactMcpPreapproval: false, supportsLaunchWrap: true },
+   31|     omp: { supportsExactMcpPreapproval: false, supportsLaunchWrap: true },
+   32| };
+  476|         applyToolPolicy: (config, toolPolicy) => {
+  477|             if (toolPolicy && !resolved.contract.supportsExactMcpPreapproval) {
+  478|                 throw new ToolPolicyUnsupportedError(provider);
+  479|             }
+  480|             return {
+  481|                 ...config,
+  482|                 toolPolicy: toolPolicy
+  483|                     ? (resolved.contract.applyToolPolicy?.(provider, toolPolicy) ?? toolPolicy)
+  484|                     : undefined,
+  485|             };

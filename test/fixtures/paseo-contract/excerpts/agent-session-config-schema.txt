@@ -1,0 +1,24 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/protocol/dist/messages.js
+# source-sha256: 735c5f7750b7078fbe0acb94b13da22b8ce1bb229002710939552020014852b5
+# source-bytes: 305483
+# lines: 391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407
+# note: ToolPolicySchema + AgentSessionConfigSchema: the full per-agent surface
+#
+  391| const ToolPolicySchema = z.object({
+  392|     preapproved: z.array(McpToolRefSchema),
+  393| });
+  394| const AgentSessionConfigSchema = z.object({
+  395|     provider: AgentProviderSchema,
+  396|     cwd: z.string(),
+  397|     modeId: z.string().optional(),
+  398|     model: z.string().optional(),
+  399|     thinkingOptionId: z.string().optional(),
+  400|     // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01. Folded into providerOptions.
+  401|     featureValues: z.record(z.string(), z.unknown()).optional(),
+  402|     title: z.string().trim().min(1).max(MAX_EXPLICIT_AGENT_TITLE_CHARS).optional().nullable(),
+  403|     providerOptions: ProviderOptionsSchema.optional(),
+  404|     toolPolicy: ToolPolicySchema.optional(),
+  405|     systemPrompt: z.string().optional(),
+  406|     mcpServers: z.record(z.string(), McpServerConfigSchema).optional(),
+  407| });

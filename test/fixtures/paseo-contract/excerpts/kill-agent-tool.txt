@@ -1,0 +1,23 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/tools/paseo-tools.js
+# source-sha256: 9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b
+# source-bytes: 119119
+# lines: 1758,1759,1760,1761,1762,1763,1764,1765,1766,1767,1768,1769,1770,1771,1772,1773
+# note: kill_agent terminates the session without deleting the conversation
+#
+ 1758|     registerTool("kill_agent", {
+ 1759|         title: "Kill agent",
+ 1760|         description: "Terminate an agent session permanently.",
+ 1761|         inputSchema: {
+ 1762|             agentId: z.string(),
+ 1763|         },
+ 1764|         outputSchema: {
+ 1765|             success: z.boolean(),
+ 1766|         },
+ 1767|     }, async ({ agentId }) => {
+ 1768|         await closeAgentCommand({ agentManager }, agentId);
+ 1769|         return {
+ 1770|             content: [],
+ 1771|             structuredContent: ensureValidJson({ success: true }),
+ 1772|         };
+ 1773|     });

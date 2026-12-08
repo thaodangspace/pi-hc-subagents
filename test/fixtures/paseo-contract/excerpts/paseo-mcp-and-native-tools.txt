@@ -1,0 +1,37 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/agent-manager.js
+# source-sha256: c4f3387ce1da82f058a8a38940552c0bb453de4ba8c5726b4d9e9cbd48495bd3
+# source-bytes: 276321
+# lines: 5826,5827,5828,5829,5830,5831,5832,5833,5834,5835,5836,5905,5906,5907,5908,5909,5910,5911,5912,5913,5914,5915,5916,5917,5918,5919,5920,5921,5922,5923
+# note: Paseo MCP server attach + native tool gating (pi never advertises supportsNativePaseoTools)
+#
+ 5826|         const paseoToolPolicy = this.paseoToolsEnabled
+ 5827|             ? this.resolvePaseoToolPolicy(storedConfig.provider)
+ 5828|             : { enabled: false };
+ 5829|         const generalEnabled = this.paseoToolsEnabled && isPaseoToolPolicyEnabled(paseoToolPolicy);
+ 5830|         const launchConfig = this.applyDaemonAppendSystemPrompt(withRuntimePaseoMcpServer({
+ 5831|             config: storedConfig,
+ 5832|             agentId,
+ 5833|             mcpBaseUrl: generalEnabled || voiceActive ? this.mcpBaseUrl : null,
+ 5834|             mcpAuthToken: this.mcpAuthToken,
+ 5835|         }));
+ 5836|         return { storedConfig, launchConfig, paseoToolPolicy };
+ 5905|     async attachLaunchPaseoTools(context, agentId, client, paseoToolPolicy) {
+ 5906|         const voiceActive = this.hasActiveVoiceTools(agentId);
+ 5907|         if (voiceActive) {
+ 5908|             context.voiceToolsEnabled = true;
+ 5909|         }
+ 5910|         const generalEnabled = this.paseoToolsEnabled && isPaseoToolPolicyEnabled(paseoToolPolicy);
+ 5911|         const useNativeTools = (generalEnabled || voiceActive) && client.capabilities.supportsNativePaseoTools;
+ 5912|         if (this.paseoToolCatalogFactory &&
+ 5913|             (useNativeTools || this.getPluginTools(agentId).length > 0)) {
+ 5914|             // Building the catalog checks the plugin tools against Paseo's own names.
+ 5915|             const catalog = await this.paseoToolCatalogFactory({
+ 5916|                 callerAgentId: agentId,
+ 5917|                 paseoToolPolicy,
+ 5918|                 ...(useNativeTools && voiceActive && !generalEnabled ? { voiceOnly: true } : {}),
+ 5919|             });
+ 5920|             if (useNativeTools)
+ 5921|                 context.paseoTools = catalog;
+ 5922|         }
+ 5923|     }

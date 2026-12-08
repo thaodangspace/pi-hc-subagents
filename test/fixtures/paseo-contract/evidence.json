@@ -1,0 +1,1016 @@
+{
+  "note": "Read-only contract evidence. Source text is upstream Apache-2.0 code (github.com/getpaseo/paseo), extracted from the locally installed desktop bundle for offline inspection. No user task, result, environment, or credential data is included.",
+  "inspectedAt": "2026-12-08T11:24:23.990Z",
+  "bundle": {
+    "application": "/Applications/Paseo.app",
+    "version": "0.19.3",
+    "cli": "/Applications/Paseo.app/Contents/Resources/bin/paseo",
+    "asar": "/Applications/Paseo.app/Contents/Resources/app.asar",
+    "asarSha256": "c801a427337a75b16981a037e6a2ab526ac5330b185d2304fd8ea0932061f30f",
+    "asarBytes": 141684807
+  },
+  "upstream": {
+    "repository": "https://github.com/getpaseo/paseo",
+    "scope": "@getpaseo",
+    "packages": {
+      "@getpaseo/server": {
+        "version": "0.19.3",
+        "directory": "packages/server"
+      },
+      "@getpaseo/client": {
+        "version": "0.19.3",
+        "directory": "packages/client"
+      },
+      "@getpaseo/protocol": {
+        "version": "0.19.3",
+        "directory": "packages/protocol"
+      },
+      "@getpaseo/desktop": {
+        "version": "0.19.3",
+        "directory": "apps/desktop"
+      }
+    },
+    "piProviderPath": "packages/server/src/server/agent/providers/pi",
+    "unrelatedPlugin": {
+      "path": "/Users/dt/code/project/paseo-stuff/paseo-pi-subagents",
+      "role": "read-only hc run viewer; not a provider implementation and not evidence of provider ownership"
+    }
+  },
+  "liveModules": [
+    {
+      "path": "upstream/@getpaseo/server/build/server/server/agent/providers/pi/runtime.js",
+      "sha256": "3dfd9c160d5eee1f3ed811fce2083be602f5df8600417dfc50c3474d78b9a97c",
+      "bytes": 2127,
+      "source": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/runtime.js"
+    },
+    {
+      "path": "upstream/@getpaseo/server/build/server/server/agent/providers/pi/session-descriptor.js",
+      "sha256": "7cc5e991a35b56dc3ee29d884023b83f0a139b304962199d2c1f987fa93fc58f",
+      "bytes": 14862,
+      "source": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/session-descriptor.js"
+    },
+    {
+      "path": "upstream/@getpaseo/server/build/server/utils/path.js",
+      "sha256": "51e7b3e27e716cf7a00e8555aa850747f536f4ece4ecf22be851c486ea4be0da",
+      "bytes": 9749,
+      "source": "/node_modules/@getpaseo/server/dist/server/utils/path.js"
+    },
+    {
+      "path": "upstream/@getpaseo/server/build/server/server/agent/runtime-mcp-config.js",
+      "sha256": "cb119bf0841a273c64a306635d3859bfa00c0b6b6b88fe334c40af3b38cbc244",
+      "bytes": 1659,
+      "source": "/node_modules/@getpaseo/server/dist/server/server/agent/runtime-mcp-config.js"
+    },
+    {
+      "path": "upstream/@getpaseo/client/build/creation/index.js",
+      "sha256": "0430cdf440e1922f82998b1c351ef5f13c1b5b7903b3edb847b736bb3d46eac1",
+      "bytes": 8648,
+      "source": "/node_modules/@getpaseo/client/dist/creation/index.js"
+    },
+    {
+      "path": "upstream/@getpaseo/protocol/build/agent-labels.js",
+      "sha256": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
+      "bytes": 1538,
+      "source": "/node_modules/@getpaseo/protocol/dist/agent-labels.js"
+    }
+  ],
+  "relocation": {
+    "note": "Copied upstream modules live under test/fixtures/paseo-contract/upstream/ with the path segments `node_modules` and `dist` renamed, because the repository .gitignore ignores both. The relative import layout (and therefore every resolution) is unchanged, and no other file content differs.",
+    "mapping": [
+      {
+        "source": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/runtime.js",
+        "fixture": "upstream/@getpaseo/server/build/server/server/agent/providers/pi/runtime.js"
+      },
+      {
+        "source": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/session-descriptor.js",
+        "fixture": "upstream/@getpaseo/server/build/server/server/agent/providers/pi/session-descriptor.js"
+      },
+      {
+        "source": "/node_modules/@getpaseo/server/dist/server/utils/path.js",
+        "fixture": "upstream/@getpaseo/server/build/server/utils/path.js"
+      },
+      {
+        "source": "/node_modules/@getpaseo/server/dist/server/server/agent/runtime-mcp-config.js",
+        "fixture": "upstream/@getpaseo/server/build/server/server/agent/runtime-mcp-config.js"
+      },
+      {
+        "source": "/node_modules/@getpaseo/client/dist/creation/index.js",
+        "fixture": "upstream/@getpaseo/client/build/creation/index.js"
+      },
+      {
+        "source": "/node_modules/@getpaseo/protocol/dist/agent-labels.js",
+        "fixture": "upstream/@getpaseo/protocol/build/agent-labels.js"
+      }
+    ]
+  },
+  "licenses": [
+    {
+      "package": "@getpaseo/server",
+      "path": "upstream/@getpaseo/server/LICENSE",
+      "sha256": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
+      "bytes": 11708
+    },
+    {
+      "package": "@getpaseo/client",
+      "path": "upstream/@getpaseo/client/LICENSE",
+      "sha256": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
+      "bytes": 11708
+    },
+    {
+      "package": "@getpaseo/protocol",
+      "path": "upstream/@getpaseo/protocol/LICENSE",
+      "sha256": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
+      "bytes": 11708
+    }
+  ],
+  "notice": {
+    "upstreamLicense": "Apache-2.0",
+    "copyright": "Copyright (c) 2025-present Mohamed Boudra",
+    "upstreamLicensePath": "each fixture copy is upstream/@getpaseo/<package>/LICENSE (verbatim)",
+    "noticeFileDisposition": "no NOTICE or other attribution file exists in the installed @getpaseo/* packages or anywhere in app.asar, so section 4(d) propagates nothing. Verified by listing the asar header.",
+    "noticeFileEvidence": {
+      "asarPathsMatchingNotice": 3,
+      "matchedPaths": [
+        "/node_modules/@getpaseo/server/dist/server/server/agent/provider-notices.js",
+        "/node_modules/@getpaseo/server/dist/server/server/agent/providers/omp/system-notice.js",
+        "/node_modules/typescript/ThirdPartyNoticeText.txt"
+      ],
+      "explanation": "The first two are source modules, not attribution files; the third belongs to TypeScript, which is not copied into this fixture."
+    },
+    "modifications": "none — every copied file is byte-identical to the inspected bundle",
+    "shippedToUsers": false,
+    "shippedBecause": "test/fixtures/** is not listed in package.json `files`, so these copies are not in the npm tarball"
+  },
+  "excerpts": {
+    "pi-provider-flags": {
+      "path": "excerpts/pi-provider-flags.txt",
+      "sourceSha256": "f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079",
+      "lines": [
+        36,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98
+      ],
+      "bodySha256": "a518a8dd1a586b404efea093f1d46a4fa8b49e4e8d8c166b5788d5c2a9d79822"
+    },
+    "pi-project-trust-and-persistence": {
+      "path": "excerpts/pi-project-trust-and-persistence.txt",
+      "sourceSha256": "f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079",
+      "lines": [
+        259,
+        260,
+        261,
+        262,
+        263,
+        1171,
+        1172,
+        1173,
+        1174,
+        1175,
+        1176,
+        1177,
+        1178,
+        1179,
+        1180,
+        1181,
+        1182,
+        1183
+      ],
+      "bodySha256": "d252cbc2b5bf67b5f65bbe1247f61ae9208dfc95adf20bfbe9e7fc0482e4c7a7"
+    },
+    "pi-create-session": {
+      "path": "excerpts/pi-create-session.txt",
+      "sourceSha256": "f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079",
+      "lines": [
+        2265,
+        2266,
+        2267,
+        2268,
+        2269,
+        2270,
+        2271,
+        2272,
+        2273,
+        2274,
+        2275,
+        2276,
+        2277,
+        2278,
+        2279,
+        2280,
+        2281,
+        2282,
+        2283,
+        2284,
+        2285,
+        2286,
+        2287,
+        2288
+      ],
+      "bodySha256": "ff9918fe06ed3fa327a226d5a4c197ebcd683fdaf4dce8a2655edfc95777b817"
+    },
+    "pi-sessiondir-import": {
+      "path": "excerpts/pi-sessiondir-import.txt",
+      "sourceSha256": "f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079",
+      "lines": [
+        2450,
+        2451,
+        2452,
+        2453,
+        2454,
+        2455,
+        2456
+      ],
+      "bodySha256": "c0319fbf0eb241d24490afece38246a60ce4dc764f83b03d2136f33452926d99"
+    },
+    "pi-prompt-followup": {
+      "path": "excerpts/pi-prompt-followup.txt",
+      "sourceSha256": "d0de34a0120511a1ea734ca5fb94c984e4c1c65287e3ad127edd78e222500e9e",
+      "lines": [
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91
+      ],
+      "bodySha256": "beeaada016f4246db885dd49f3c83e750dd3be9b6fa300fa87196a4db7e6072d"
+    },
+    "provider-contract-pi": {
+      "path": "excerpts/provider-contract-pi.txt",
+      "sourceSha256": "4c2bd91421a17a0cc3ef88b03d6e8dd42c7eab834b84a37364e1d80b6d1fd76c",
+      "lines": [
+        28,
+        29,
+        30,
+        31,
+        32,
+        476,
+        477,
+        478,
+        479,
+        480,
+        481,
+        482,
+        483,
+        484,
+        485
+      ],
+      "bodySha256": "529566a47a77f17b42b8a22bf498d3841b9f71b2660227e042b655f3643abeb3"
+    },
+    "no-toolpolicy-and-mcp-required": {
+      "path": "excerpts/no-toolpolicy-and-mcp-required.txt",
+      "sourceSha256": "c4f3387ce1da82f058a8a38940552c0bb453de4ba8c5726b4d9e9cbd48495bd3",
+      "lines": [
+        5758,
+        5759,
+        5760,
+        5761,
+        5762,
+        5763,
+        5764,
+        5765,
+        5766,
+        5767,
+        5768,
+        5769,
+        4465,
+        4466,
+        4467,
+        4468,
+        4469,
+        4470,
+        4471
+      ],
+      "bodySha256": "1b26a41481478ae5510a5805eca7664a98035807d2216f2849356ba0e9aed8f6"
+    },
+    "paseo-mcp-and-native-tools": {
+      "path": "excerpts/paseo-mcp-and-native-tools.txt",
+      "sourceSha256": "c4f3387ce1da82f058a8a38940552c0bb453de4ba8c5726b4d9e9cbd48495bd3",
+      "lines": [
+        5826,
+        5827,
+        5828,
+        5829,
+        5830,
+        5831,
+        5832,
+        5833,
+        5834,
+        5835,
+        5836,
+        5905,
+        5906,
+        5907,
+        5908,
+        5909,
+        5910,
+        5911,
+        5912,
+        5913,
+        5914,
+        5915,
+        5916,
+        5917,
+        5918,
+        5919,
+        5920,
+        5921,
+        5922,
+        5923
+      ],
+      "bodySha256": "2df24d6595ed7bc2a748dd1bc9eca7d6b1d283a0efa6061934160d5511c88037"
+    },
+    "creation-before-prompt": {
+      "path": "excerpts/creation-before-prompt.txt",
+      "sourceSha256": "fb0c98f355f7378122e7b1e9880268d44743a5e63de8b1de3dd79460fd8016c0",
+      "lines": [
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63
+      ],
+      "bodySha256": "22b50b0f6adf66b51c2cb342d1cfe047aa792c0ac96d03d77efc8e41665fe99e"
+    },
+    "session-create-approve": {
+      "path": "excerpts/session-create-approve.txt",
+      "sourceSha256": "fb0c98f355f7378122e7b1e9880268d44743a5e63de8b1de3dd79460fd8016c0",
+      "lines": [
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "bodySha256": "235d4812b6ee1f1371cdcf4e6afaccedcc4bfc9c3628304edb5e55817981b41d"
+    },
+    "create-agent-tool": {
+      "path": "excerpts/create-agent-tool.txt",
+      "sourceSha256": "9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b",
+      "lines": [
+        1244,
+        1245,
+        1246,
+        1247,
+        1248,
+        1249,
+        1250,
+        1290,
+        1291,
+        1292,
+        1293,
+        1294,
+        1295,
+        1296,
+        1297,
+        1298,
+        1299,
+        1300,
+        1301,
+        1302,
+        1303,
+        1304,
+        1305,
+        1306
+      ],
+      "bodySha256": "72a7f3ee4a6c38e8cba14652e5dacdeab64196a9ed7bf1ba02f15034542f134f"
+    },
+    "kill-agent-tool": {
+      "path": "excerpts/kill-agent-tool.txt",
+      "sourceSha256": "9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b",
+      "lines": [
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1771,
+        1772,
+        1773
+      ],
+      "bodySha256": "476b90b876013ca971ba3eefe1066b9549334765340b94135c891009cb7d5a41"
+    },
+    "creation-key-conflict": {
+      "path": "excerpts/creation-key-conflict.txt",
+      "sourceSha256": "087095b0de51a6467c88f15b3db5eca3285e06643839a8d0cbb0d24f375dc7c7",
+      "lines": [
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50
+      ],
+      "bodySha256": "3215485888a983f3bb9c84f481a8652c8c093d0625d2fcaff906561d29a8d6b5"
+    },
+    "agent-session-config-schema": {
+      "path": "excerpts/agent-session-config-schema.txt",
+      "sourceSha256": "735c5f7750b7078fbe0acb94b13da22b8ce1bb229002710939552020014852b5",
+      "lines": [
+        391,
+        392,
+        393,
+        394,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407
+      ],
+      "bodySha256": "4620cecb23be46b8b45d05b353382b2ce136a9ff46a29509ad676e011a4c14db"
+    },
+    "create-request-schema": {
+      "path": "excerpts/create-request-schema.txt",
+      "sourceSha256": "735c5f7750b7078fbe0acb94b13da22b8ce1bb229002710939552020014852b5",
+      "lines": [
+        1627,
+        1628,
+        1629,
+        1630,
+        1631,
+        1632,
+        1633,
+        1634,
+        1635,
+        1636,
+        1637,
+        1638,
+        1639,
+        1640,
+        1641,
+        1652,
+        1653,
+        1654,
+        1655,
+        1656
+      ],
+      "bodySha256": "425ee76f8a339d94b25ca7f256b8430065d62b92b757ea7eed83ac1230a701cb"
+    },
+    "pi-extension-registry": {
+      "path": "excerpts/pi-extension-registry.txt",
+      "sourceSha256": "e04504ccf5cf72a2a31ff372290f3c1848d172dd8ac3f8842405b99437edd957",
+      "lines": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "bodySha256": "7ae50d503ed2bc1af3e20adc1c33217e9a3541bc2e1750420d9ddeddae7743fa"
+    },
+    "pi-extension-subagents-tools": {
+      "path": "excerpts/pi-extension-subagents-tools.txt",
+      "sourceSha256": "82aa7c984d33ba3145722e433a53b9f3a48ace1aa190ec68661f5b9c9ba0443e",
+      "lines": [
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208
+      ],
+      "bodySha256": "5dd883a33696f4846756695a1f5c380351e45ac9c1178e74e279b1114f60e517"
+    },
+    "pi-extension-tintinweb-tools": {
+      "path": "excerpts/pi-extension-tintinweb-tools.txt",
+      "sourceSha256": "7ee6d34aa6f1f18e0831302c3d2975cd996a09178cd8485f77a1b739414d35ad",
+      "lines": [
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203
+      ],
+      "bodySha256": "ff3b611076ca09554ebbfd34dee0058a1f330d18de79ea52885c853db7fe5d6a"
+    },
+    "paseo-tool-inventory": {
+      "path": "excerpts/paseo-tool-inventory.txt",
+      "sourceSha256": "52d72f5509f63ccbf9ddd1175abf38083e4591161be95af28a61871356adfb18",
+      "lines": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57
+      ],
+      "bodySha256": "c5c8aa8926f22ff9707957578935025498bcbc1b32224df28063feddc4a56a8b"
+    },
+    "create-agent-required-prompt": {
+      "path": "excerpts/create-agent-required-prompt.txt",
+      "sourceSha256": "9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b",
+      "lines": [
+        919,
+        920,
+        921,
+        922,
+        923,
+        924,
+        925
+      ],
+      "bodySha256": "8ff56a917a2a742b7552bad0041eee47ee1ba2888fa9b0509a313fa3a88732cc"
+    },
+    "lifecycle-commands": {
+      "path": "excerpts/lifecycle-commands.txt",
+      "sourceSha256": "bd8f1971b846aa476e7ae82ac18e9d5d4b59808504ae3912d3eae88fb04e0436",
+      "lines": [
+        24,
+        25,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "bodySha256": "66458d6f63f5fe61ce6538b25b52c4ffaf5fe663243970a9d0dc3f2757814d41"
+    },
+    "extension-host-observation": {
+      "path": "excerpts/extension-host-observation.txt",
+      "sourceSha256": "3050581c768dccffc5baf78b30b0f28947c4bf0513098fb85612ca668c745773",
+      "lines": [
+        36,
+        37,
+        38
+      ],
+      "bodySha256": "dc5b1b66cccbf99961aab864fd62537faebaf921b8f79b64354f9af62f73e582"
+    }
+  },
+  "schemas": {
+    "agentSessionConfig": {
+      "line": 394,
+      "fields": [
+        "provider",
+        "cwd",
+        "modeId",
+        "model",
+        "thinkingOptionId",
+        "featureValues",
+        "title",
+        "providerOptions",
+        "toolPolicy",
+        "systemPrompt",
+        "mcpServers"
+      ]
+    },
+    "createAgentRequest": {
+      "line": 1627,
+      "fields": [
+        "idempotencyKey",
+        "config",
+        "env",
+        "workspaceId",
+        "callerAgentId",
+        "worktreeName",
+        "initialPrompt",
+        "clientMessageId",
+        "outputSchema",
+        "images",
+        "attachments",
+        "git",
+        "worktree",
+        "autoArchive",
+        "internal",
+        "background",
+        "labels",
+        "metadata",
+        "requestId"
+      ]
+    },
+    "piProviderOptions": {
+      "line": 47,
+      "strict": true,
+      "keys": [
+        "sessionDir",
+        "rpcTimeoutMs",
+        "extensionTimeoutMs"
+      ]
+    },
+    "thinkingOptions": [
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "piCapabilities": [
+      "supportsStreaming",
+      "supportsSessionPersistence",
+      "supportsSessionListing",
+      "supportsDynamicModes",
+      "supportsMcpServers",
+      "supportsReasoningStream",
+      "supportsToolInvocations",
+      "supportsRewindConversation",
+      "supportsRewindFiles",
+      "supportsRewindBoth"
+    ]
+  },
+  "launchFacts": {
+    "modeFlag": "--mode rpc (appended only when the command has no --mode)",
+    "extensionFlag": "--extension <generated paseo-integration.mjs>, exactly one, never caller-supplied",
+    "modelFlag": "--model <provider>/<id>",
+    "thinkingFlag": "--thinking <level>",
+    "approveFlag": "--approve only when the launch context sets approveProjectResources",
+    "toolAllowlistFlags": [],
+    "absentFlags": [
+      "--tools",
+      "--exclude-tools",
+      "--no-tools",
+      "--no-builtin-tools",
+      "--no-extensions",
+      "--no-mcp",
+      "--session-dir",
+      "--skill",
+      "--provider"
+    ],
+    "sessionDirPerAgent": false,
+    "envOverlay": "the create request env is merged over the daemon env for the child",
+    "promptStreamingBehavior": "followUp"
+  },
+  "injectedTools": {
+    "voice": [
+      "speak"
+    ],
+    "browser": [
+      "browser_list_hosts",
+      "browser_list_tabs",
+      "browser_new_tab",
+      "browser_snapshot",
+      "browser_click",
+      "browser_fill",
+      "browser_wait",
+      "browser_type",
+      "browser_keypress",
+      "browser_navigate",
+      "browser_back",
+      "browser_forward",
+      "browser_reload",
+      "browser_screenshot",
+      "browser_upload",
+      "browser_hover",
+      "browser_select",
+      "browser_drag",
+      "browser_logs",
+      "browser_evaluate",
+      "browser_scroll",
+      "browser_resize",
+      "browser_close_tab"
+    ],
+    "orchestration": [
+      "list_hosts",
+      "create_workspace",
+      "list_workspaces",
+      "archive_workspace",
+      "rename_workspace",
+      "update_workspace",
+      "create_agent",
+      "send_agent_prompt",
+      "get_agent_status",
+      "get_agent_activity",
+      "list_agents",
+      "cancel_agent",
+      "archive_agent",
+      "kill_agent",
+      "update_agent",
+      "set_agent_mode",
+      "list_pending_permissions",
+      "respond_to_permission",
+      "list_providers",
+      "list_models",
+      "list_profiles",
+      "inspect_provider",
+      "list_workspace_scripts",
+      "start_workspace_script",
+      "stop_workspace_script",
+      "list_terminals",
+      "create_terminal",
+      "kill_terminal",
+      "capture_terminal",
+      "send_terminal_keys"
+    ],
+    "schedules": [
+      "create_schedule",
+      "create_heartbeat",
+      "delete_heartbeat",
+      "list_schedules",
+      "inspect_schedule",
+      "pause_schedule",
+      "resume_schedule",
+      "delete_schedule",
+      "update_schedule",
+      "schedule_logs",
+      "run_schedule_once"
+    ]
+  },
+  "injectedToolMetadataSha256": "52d72f5509f63ccbf9ddd1175abf38083e4591161be95af28a61871356adfb18",
+  "delegationToolNames": {
+    "paseoMcp": [
+      "create_agent",
+      "send_agent_prompt",
+      "cancel_agent",
+      "archive_agent",
+      "kill_agent",
+      "respond_to_permission",
+      "create_workspace",
+      "create_terminal",
+      "send_terminal_keys"
+    ],
+    "piExtensionAdapters": [
+      "subagent",
+      "subagent_resume",
+      "get_subagent_result",
+      "steer_subagent",
+      "bg_wait",
+      "Agent"
+    ],
+    "repoCurrent": [
+      "interactive_subagent",
+      "interactive_subagent_control"
+    ],
+    "repoLegacy": [
+      "hc_subagent",
+      "hc_subagent_control"
+    ]
+  },
+  "lifecycle": {
+    "events": [
+      "turn_started",
+      "turn_completed",
+      "turn_canceled",
+      "turn_failed",
+      "permission_requested",
+      "permission_resolved",
+      "usage_updated",
+      "session_metrics_updated",
+      "timeline",
+      "process_exit"
+    ],
+    "interrupt": "clear_queue then abort on the Pi RPC process",
+    "terminate": "kill_agent -> agentManager.closeAgent -> session.close, record persisted",
+    "archive": "archive_agent -> archiveAgentForClient, record kept",
+    "delete": "delete_agent_request (legacy client only), destructive",
+    "messageSemantics": {
+      "topLevelDefault": "interrupt",
+      "agentScopedDefault": "steer",
+      "union": [
+        "interrupt",
+        "steer",
+        "queue"
+      ]
+    }
+  },
+  "creationSemantics": {
+    "receipts": "idempotencyKey -> fingerprint; the same key with a different intent returns <kind>_request_key_conflict",
+    "unknownOutcome": "an in-flight record publishes outcomeUnknown with failedStage and is never retried blindly",
+    "subscribe": "creation.subscribe.request replays the recorded snapshot for a key",
+    "clientDedupe": "@getpaseo/client CreationClient keeps one operation per (kind, key) and re-notifies observers"
+  },
+  "sessionFacts": {
+    "nativeHandle": "absolute Pi session JSONL path from describePersistence()",
+    "header": "the first line must be {type:'session', id, cwd}",
+    "transcript": "active ancestry via the parentId chain; missing ancestors are rejected",
+    "missingFile": "Pi session file is missing: <path>",
+    "modelMapping": "<provider>/<modelId> from model_change or message entries"
+  },
+  "capabilities": [
+    {
+      "id": "parent-workspace-cwd",
+      "requirement": "Validate parent, workspace, and cwd before create",
+      "status": "incomplete",
+      "reason": "Daemon-side checks exist (directory check, workspace intent, requireParentAgent), but proving them against a real parent and workspace needs a live daemon. Phase 1 is offline only.",
+      "evidence": [
+        "excerpts/creation-before-prompt.txt",
+        "excerpts/create-agent-tool.txt"
+      ]
+    },
+    {
+      "id": "native-visible-create",
+      "requirement": "Create a visible native Pi agent with verifiable linkage",
+      "status": "incomplete",
+      "reason": "Creation and paseo.parent-agent-id linkage exist, but native UI visibility and workspace placement need a live daemon.",
+      "evidence": [
+        "upstream/@getpaseo/protocol/build/agent-labels.js",
+        "excerpts/create-agent-tool.txt"
+      ]
+    },
+    {
+      "id": "model-thinking",
+      "requirement": "Map model and thinking onto the child",
+      "status": "proven",
+      "reason": "buildPiLaunch (executed verbatim in tests) emits --model and --thinking from config.model/thinkingOptionId, and the thinking ids equal the repo ThinkingLevel union.",
+      "evidence": [
+        "upstream/@getpaseo/server/build/server/server/agent/providers/pi/runtime.js"
+      ]
+    },
+    {
+      "id": "session-handle",
+      "requirement": "Verified local Pi session JSONL handle",
+      "status": "proven",
+      "reason": "describePersistence reports an absolute JSONL nativeHandle; the session descriptor (executed verbatim in tests) rejects a missing file and maps provider/model from entries.",
+      "evidence": [
+        "upstream/@getpaseo/server/build/server/server/agent/providers/pi/session-descriptor.js",
+        "excerpts/pi-project-trust-and-persistence.txt"
+      ]
+    },
+    {
+      "id": "dormant-create",
+      "requirement": "A dormant create plus a separate task start, or a proven atomic policy-bound launch",
+      "status": "incomplete",
+      "reason": "Split by entry point. The MCP create_agent tool requires initialPrompt, so it cannot create a dormant child. The native request schema does NOT require it (AgentCreateRequestSchema initialPrompt is optional and createAgentCommand sends it only when defined), so native dormant creation is not excluded by source. What remains unproven for the native path is the part the contract needs: a caller-visible readiness window and a readiness acknowledgement. Proving either needs a live daemon.",
+      "evidence": [
+        "excerpts/create-agent-required-prompt.txt",
+        "excerpts/create-request-schema.txt",
+        "excerpts/creation-before-prompt.txt"
+      ]
+    },
+    {
+      "id": "lifecycle-messages",
+      "requirement": "Lifecycle and message semantics from the provider",
+      "status": "incomplete",
+      "reason": "Event names, message behaviors, and control commands are source-backed, but ordering, disconnect handling, and permission routing need a live daemon.",
+      "evidence": [
+        "excerpts/lifecycle-commands.txt",
+        "excerpts/pi-prompt-followup.txt"
+      ]
+    },
+    {
+      "id": "stop-terminate-delete",
+      "requirement": "Distinct interrupt, terminate, archive, delete plus idempotent creation",
+      "status": "partial",
+      "reason": "The four semantics are distinct in source and creation receipts are keyed with conflict detection (client dedupe executed in tests), but reconciliation against a live daemon is unproven.",
+      "evidence": [
+        "excerpts/lifecycle-commands.txt",
+        "excerpts/creation-key-conflict.txt",
+        "upstream/@getpaseo/client/build/creation/index.js"
+      ]
+    },
+    {
+      "id": "pre-turn-policy",
+      "requirement": "Versioned, exact-child policy readiness before the first model turn",
+      "status": "blocked",
+      "reason": "The Pi provider accepts exactly one injected extension, no caller argv, a strict three-key providerOptions schema, and no tool allowlist/denylist, and it rejects toolPolicy. Paseo orchestration MCP tools (create_agent, send_agent_prompt, kill_agent, send_terminal_keys, ...) are injected by default, and no parent-observed, child-bound readiness acknowledgement channel exists.",
+      "evidence": [
+        "upstream/@getpaseo/server/build/server/server/agent/providers/pi/runtime.js",
+        "excerpts/pi-create-session.txt",
+        "excerpts/pi-provider-flags.txt",
+        "excerpts/provider-contract-pi.txt",
+        "excerpts/paseo-tool-inventory.txt",
+        "upstream/@getpaseo/server/build/server/server/agent/runtime-mcp-config.js"
+      ]
+    },
+    {
+      "id": "project-trust-approve",
+      "requirement": "Deterministic --approve ordering relative to the child policy",
+      "status": "blocked",
+      "reason": "resolvePiProjectTrustArgs appends --approve whenever the launch context carries approveProjectResources; session-kind creation sets it unconditionally and workspace approval can also set it. The flag makes the child trust project-local resources, which can add extensions and settings, so it cannot coexist with a per-child policy guarantee.",
+      "evidence": [
+        "excerpts/pi-project-trust-and-persistence.txt",
+        "excerpts/session-create-approve.txt"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/agent-manager.js
+# source-sha256: c4f3387ce1da82f058a8a38940552c0bb453de4ba8c5726b4d9e9cbd48495bd3
+# source-bytes: 276321
+# lines: 5758,5759,5760,5761,5762,5763,5764,5765,5766,5767,5768,5769,4465,4466,4467,4468,4469,4470,4471
+# note: no toolPolicy for pi; MCP servers are required to be supported by the session
+#
+ 5758|         return this.applyProviderConfiguration(normalized);
+ 5759|     }
+ 5760|     applyProviderConfiguration(config) {
+ 5761|         const definition = this.providerDefinitions.get(config.provider);
+ 5762|         this.validateToolPolicyServers(config);
+ 5763|         if (config.toolPolicy && !definition?.applyToolPolicy) {
+ 5764|             throw new Error(`Provider '${config.provider}' cannot preapprove exact MCP tools for unattended execution`);
+ 5765|         }
+ 5766|         return definition?.applyToolPolicy
+ 5767|             ? definition.applyToolPolicy(config, config.toolPolicy)
+ 5768|             : config;
+ 5769|     }
+ 4465|     async requireExternalMcpSupport(session, launchConfig, launchContext) {
+ 4466|         if (Object.keys(stripInternalPaseoMcpServer(launchConfig).mcpServers ?? {}).length === 0 ||
+ 4467|             session.capabilities.supportsMcpServers === true) {
+ 4468|             return;
+ 4469|         }
+ 4470|         await this.closeUnregisteredSession(session);
+ 4471|         throw this.unsupportedMcpError(launchConfig, launchContext);

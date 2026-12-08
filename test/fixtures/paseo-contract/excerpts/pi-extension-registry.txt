@@ -1,0 +1,18 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/extensions/registry.js
+# source-sha256: e04504ccf5cf72a2a31ff372290f3c1848d172dd8ac3f8842405b99437edd957
+# source-bytes: 997
+# lines: 11,12,13,14,15,16,17,18,19,20,21
+# note: Paseo-side Pi extension adapters (observation only, never child policy)
+#
+   11| export const piExtensions = [
+   12|     piAskUser, // Dialog correlation
+   13|     edxethPiSubagents, // Structured results before the generic subagent tool matcher
+   14|     piSubagents, // Delegation calls
+   15|     tintinwebPiSubagents,
+   16|     gotgenesPiSubagents,
+   17|     piMcpAdapter, // MCP proxy names
+   18|     rpivTodo,
+   19|     piExampleTodo,
+   20|     piGoalX,
+   21|     rpivAskUserQuestion,

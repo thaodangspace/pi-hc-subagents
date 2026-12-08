@@ -1,0 +1,14 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/agent.js
+# source-sha256: f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079
+# source-bytes: 101202
+# lines: 2450,2451,2452,2453,2454,2455,2456
+# note: providerOptions.sessionDir is read only for importable-session listing
+#
+ 2450|         return await listPiImportableSessions({
+ 2451|             ...options,
+ 2452|             sessionDir: PiProviderOptionsSchema.parse(options?.providerOptions ?? {}).sessionDir,
+ 2453|             runtimeSettings: this.runtimeSettings,
+ 2454|         });
+ 2455|     }
+ 2456|     async importSession(input, context) {

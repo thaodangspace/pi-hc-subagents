@@ -1,0 +1,30 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/cli-runtime.js
+# source-sha256: d0de34a0120511a1ea734ca5fb94c984e4c1c65287e3ad127edd78e222500e9e
+# source-bytes: 8573
+# lines: 34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,84,85,86,87,88,89,90,91
+# note: provider env overlay + prompt always uses streamingBehavior followUp
+#
+   34|         };
+   35|         const spawn = this.spawnProcess;
+   36|         const processOptions = {
+   37|             launch: processLaunch,
+   38|             logger: this.options.logger,
+   39|             diagnosticName: "Pi RPC",
+   40|             defaultRequestTimeoutMs: this.options.requestTimeoutMs,
+   41|             ...(spawn ? { spawn: () => spawn(launch) } : {}),
+   42|         };
+   43|         const process = new JsonlRpcProcess(processOptions);
+   44|         if (input.signal?.aborted) {
+   45|             await process.close(input.signal.reason);
+   46|             input.signal.throwIfAborted();
+   47|         }
+   48|         return new PiCliRuntimeSession({
+   84|             type: "prompt",
+   85|             message,
+   86|             ...(images?.length ? { images } : {}),
+   87|             // Pi can be busy with a run it started itself (an extension message, a background
+   88|             // result) before it reports agent_start. It rejects a bare prompt then; followUp queues
+   89|             // the prompt into that run. Pi ignores the option when it is idle.
+   90|             streamingBehavior: "followUp",
+   91|         }, JSONL_RPC_NO_TIMEOUT);

@@ -1,0 +1,28 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/creation/index.js
+# source-sha256: 087095b0de51a6467c88f15b3db5eca3285e06643839a8d0cbb0d24f375dc7c7
+# source-bytes: 13962
+# lines: 26,27,28,29,30,31,32,33,34,35,40,41,42,43,44,45,46,47,48,49,50
+# note: creation identity: fingerprint conflict and outcome-unknown reconciliation
+#
+   26|         const identity = identityFor(input.kind, input.key);
+   27|         const admitted = this.admission.then(async () => {
+   28|             await mkdir(this.directory, { recursive: true });
+   29|             const fingerprint = digest(input.request);
+   30|             let record = await this.read(identity);
+   31|             if (!record)
+   32|                 record = await this.readLegacyAgent(input, fingerprint);
+   33|             if (record && record.fingerprint !== fingerprint)
+   34|                 throw new Error(`${input.kind}_request_key_conflict`);
+   35|             const running = this.active.get(identity);
+   40|             if (record?.snapshot.phase === "completed" || record?.snapshot.outcomeUnknown) {
+   41|                 return { completion: Promise.resolve(record.snapshot), snapshot: record.snapshot };
+   42|             }
+   43|             if (record?.inFlight) {
+   44|                 await this.publish(identity, record, {
+   45|                     phase: "failed",
+   46|                     error: `${input.kind}_request_outcome_unknown`,
+   47|                     failedStage: record.inFlight,
+   48|                     outcomeUnknown: true,
+   49|                 });
+   50|                 return { completion: Promise.resolve(record.snapshot), snapshot: record.snapshot };

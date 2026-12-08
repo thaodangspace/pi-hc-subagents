@@ -1,0 +1,31 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/agent.js
+# source-sha256: f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079
+# source-bytes: 101202
+# lines: 2265,2266,2267,2268,2269,2270,2271,2272,2273,2274,2275,2276,2277,2278,2279,2280,2281,2282,2283,2284,2285,2286,2287,2288
+# note: createSession: the only child launch input; extensionPaths is exactly the generated Paseo extension
+#
+ 2265|     async createSession(config, launchContext) {
+ 2266|         const providerOptions = PiProviderOptionsSchema.parse(config.providerOptions ?? {});
+ 2267|         const runtime = this.resolveRuntime(providerOptions.rpcTimeoutMs);
+ 2268|         const { env, wrap } = launchContext ?? {};
+ 2269|         const mcpEnv = { ...this.runtimeSettings?.env, ...env };
+ 2270|         const mcp = await this.prepareMcpInjection({ cwd: config.cwd, env: mcpEnv, wrap }, config.mcpServers, runtime);
+ 2271|         const mcpConfigFile = mcp?.kind === "adapter" ? mcp.configFile : null;
+ 2272|         const paseoExtension = createPiPaseoExtensionFile({
+ 2273|             systemPrompt: composeAgentSystemPrompt(config),
+ 2274|             mcpServers: mcp?.kind === "builtin" ? mcp.servers : undefined,
+ 2275|         });
+ 2276|         let runtimeSession;
+ 2277|         try {
+ 2278|             runtimeSession = await runtime.startSession({
+ 2279|                 cwd: config.cwd,
+ 2280|                 model: config.model,
+ 2281|                 thinkingOptionId: normalizePiThinkingOption(config.thinkingOptionId) ?? undefined,
+ 2282|                 noSession: config.internal === true,
+ 2283|                 env,
+ 2284|                 wrap,
+ 2285|                 mcpConfigPath: mcpConfigFile?.path,
+ 2286|                 extensionPaths: paseoExtension ? [paseoExtension.path] : undefined,
+ 2287|                 extraArgs: resolvePiProjectTrustArgs(launchContext, config),
+ 2288|             });

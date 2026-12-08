@@ -1,0 +1,48 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/tools/tool-metadata.js
+# source-sha256: 52d72f5509f63ccbf9ddd1175abf38083e4591161be95af28a61871356adfb18
+# source-bytes: 7005
+# lines: 1,2,3,4,5,6,8,9,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57
+# note: injected MCP tool inventory with group/scope/permission
+#
+    1| import { BUILTIN_TOOL_GROUPS, } from "@getpaseo/protocol/messages";
+    2| const BUILTIN_TOOL_GROUP_SET = new Set(BUILTIN_TOOL_GROUPS);
+    3| export function isBuiltInToolGroup(group) {
+    4|     return BUILTIN_TOOL_GROUP_SET.has(group);
+    5| }
+    6| export function isToolAllowedInScope(toolScope, catalogScope) {
+    8| }
+    9| export const BUILTIN_TOOL_METADATA = {
+   25|     browser_reload: { group: "browser", scope: "agent", permission: "workspace.write" },
+   26|     browser_screenshot: { group: "browser", scope: "agent", permission: "workspace.read" },
+   27|     browser_upload: { group: "browser", scope: "agent", permission: "workspace.write" },
+   28|     browser_hover: { group: "browser", scope: "agent", permission: "workspace.write" },
+   29|     browser_select: { group: "browser", scope: "agent", permission: "workspace.write" },
+   30|     browser_drag: { group: "browser", scope: "agent", permission: "workspace.write" },
+   31|     browser_logs: { group: "browser", scope: "agent", permission: "workspace.read" },
+   32|     browser_evaluate: { group: "browser", scope: "agent", permission: "workspace.write" },
+   33|     browser_scroll: { group: "browser", scope: "agent", permission: "workspace.write" },
+   34|     browser_resize: { group: "browser", scope: "agent", permission: "workspace.write" },
+   35|     browser_close_tab: { group: "browser", scope: "agent", permission: "workspace.write" },
+   36|     // Orchestration (hosts, workspaces, agents, prompts, permissions, providers, scripts, terminals)
+   37|     list_hosts: { group: "orchestration", scope: "both", permission: "daemon.read" },
+   38|     create_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
+   39|     list_workspaces: { group: "orchestration", scope: "both", permission: "workspace.read" },
+   40|     archive_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
+   41|     rename_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
+   42|     update_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
+   43|     create_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   44|     send_agent_prompt: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   45|     get_agent_status: { group: "orchestration", scope: "both", permission: "workspace.read" },
+   46|     get_agent_activity: { group: "orchestration", scope: "both", permission: "workspace.read" },
+   47|     list_agents: { group: "orchestration", scope: "both", permission: "workspace.read" },
+   48|     cancel_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   49|     archive_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   50|     kill_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   51|     update_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   52|     set_agent_mode: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   53|     list_pending_permissions: { group: "orchestration", scope: "both", permission: "workspace.read" },
+   54|     respond_to_permission: { group: "orchestration", scope: "both", permission: "workspace.write" },
+   55|     list_providers: { group: "orchestration", scope: "both", permission: "daemon.read" },
+   56|     list_models: { group: "orchestration", scope: "both", permission: "daemon.read" },
+   57|     list_profiles: { group: "orchestration", scope: "both", permission: "daemon.read" },

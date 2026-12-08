@@ -1,0 +1,19 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/lifecycle-command.js
+# source-sha256: bd8f1971b846aa476e7ae82ac18e9d5d4b59808504ae3912d3eae88fb04e0436
+# source-bytes: 3165
+# lines: 24,25,30,31,32,33,34,35,36,37,38,39
+# note: cancel is a run interruption, archive keeps the record, close terminates the session
+#
+   24| export async function cancelAgentRunCommand(dependencies, agentId) {
+   25|     const result = await requestAgentRunCancellation(dependencies, agentId);
+   30|     return { agent: result.agent, cancelled: result.cancelled };
+   31| }
+   32| export async function archiveAgentCommand(dependencies, agentId) {
+   33|     const { archivedAt } = await dependencies.agentManager.archiveAgentForClient(agentId);
+   34|     const record = await dependencies.agentStorage.get(agentId);
+   35|     return { agentId, archivedAt, record };
+   36| }
+   37| export async function closeAgentCommand(dependencies, agentId) {
+   38|     await dependencies.agentManager.closeAgent(agentId);
+   39| }

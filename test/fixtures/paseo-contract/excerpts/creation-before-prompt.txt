@@ -1,0 +1,25 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/create-agent/create.js
+# source-sha256: fb0c98f355f7378122e7b1e9880268d44743a5e63de8b1de3dd79460fd8016c0
+# source-bytes: 14936
+# lines: 36,37,38,39,40,41,42,43,44,55,56,57,58,59,60,61,62,63
+# note: registration happens before the initial prompt; no caller-visible dormant window
+#
+   36|     const snapshot = await dependencies.agentManager.createAgent(resolved.config, input.kind === "session" ? input.agentId : undefined, resolved.createOptions);
+   37|     if (input.kind === "session")
+   38|         await input.onAgentReady?.(snapshot);
+   39|     let liveSnapshot = snapshot;
+   40|     let initialPromptStarted = false;
+   41|     let initialPromptError = null;
+   42|     if (input.kind === "mcp") {
+   43|         input.onCreated?.({ agentId: snapshot.id, createdWorktree: resolved.createdWorktree ?? null });
+   44|     }
+   55|     if (resolved.prompt !== undefined) {
+   56|         const sendResult = await sendInitialPrompt(dependencies, resolved, snapshot).catch(async (error) => {
+   57|             await notification?.reject();
+   58|             throw error;
+   59|         });
+   60|         notification?.accept();
+   61|         initialPromptStarted = sendResult.started;
+   62|         liveSnapshot = sendResult.liveSnapshot;
+   63|         initialPromptError = sendResult.error ?? null;

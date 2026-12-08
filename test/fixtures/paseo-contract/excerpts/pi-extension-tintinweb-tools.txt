@@ -1,0 +1,14 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/extensions/tintinweb-pi-subagents/index.js
+# source-sha256: 7ee6d34aa6f1f18e0831302c3d2975cd996a09178cd8485f77a1b739414d35ad
+# source-bytes: 10377
+# lines: 197,198,199,200,201,202,203
+# note: second Pi extension delegation tool family mapped by Paseo
+#
+  197|         return {
+  198|             mapToolCall(call) {
+  199|                 if (call.toolName === "Agent")
+  200|                     return mapSpawn(call);
+  201|                 if (call.toolName === "get_subagent_result" || call.toolName === "steer_subagent")
+  202|                     return mapFollowup(call);
+  203|                 return undefined;

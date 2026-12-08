@@ -1,0 +1,31 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/tools/paseo-tools.js
+# source-sha256: 9bb0b49249a0a66f85652588ec5d1bf3985a86791b9ce9a16bf6ac49280bce0b
+# source-bytes: 119119
+# lines: 1244,1245,1246,1247,1248,1249,1250,1290,1291,1292,1293,1294,1295,1296,1297,1298,1299,1300,1301,1302,1303,1304,1305,1306
+# note: create_agent MCP tool injects callerAgentId/labels and starts the prompt inside creation
+#
+ 1244|         };
+ 1245|     });
+ 1246|     registerTool("create_agent", {
+ 1247|         title: "Create agent",
+ 1248|         description: "Create an agent. Agent-scoped creation defaults to your workspace and creates your subagent. Top-level creation without workspaceId creates a new local workspace. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. For a different provider, set settings.modeId from inspect_provider; omission is accepted for targets with no modes and for unattended execution supported by the target. Do not guess; call list_providers and list_models first if uncertain.",
+ 1249|         inputSchema: createAgentInputSchema,
+ 1250|         outputSchema: {
+ 1290|             config: createConfig,
+ 1291|             cwd: resolvedArgs.cwd,
+ 1292|             workspaceId: resolvedArgs.workspaceId,
+ 1293|             thinking: parsedArgs.settings?.thinkingOptionId,
+ 1294|             providerOptions: parsedArgs.settings?.features,
+ 1295|             labels: {
+ 1296|                 ...parsedArgs.labels,
+ 1297|                 ...(callerAgentId && !resolvedArgs.detached && options.serverId
+ 1298|                     ? { "paseo.parent-server-id": options.serverId }
+ 1299|                     : {}),
+ 1300|             },
+ 1301|             mode: parsedArgs.settings?.modeId,
+ 1302|             promptFailure: "throw",
+ 1303|             notifyOnFinish,
+ 1304|             background: parsedArgs.background,
+ 1305|             detached: resolvedArgs.detached,
+ 1306|             callerAgentId,

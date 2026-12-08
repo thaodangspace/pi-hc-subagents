@@ -1,0 +1,14 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/extensions/pi-subagents/index.js
+# source-sha256: 82aa7c984d33ba3145722e433a53b9f3a48ace1aa190ec68661f5b9c9ba0443e
+# source-bytes: 12234
+# lines: 202,203,204,205,206,207,208
+# note: Paseo maps Pi extension delegation tool names, an alternate nested-delegation path
+#
+  202|         return {
+  203|             mapToolCall(call) {
+  204|                 if (call.toolName === "bg_wait")
+  205|                     return mapWait(call);
+  206|                 if (call.toolName === "subagent")
+  207|                     return mapSpawn(call);
+  208|                 return undefined;

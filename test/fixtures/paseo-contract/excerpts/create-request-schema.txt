@@ -1,0 +1,27 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/protocol/dist/messages.js
+# source-sha256: 735c5f7750b7078fbe0acb94b13da22b8ce1bb229002710939552020014852b5
+# source-bytes: 305483
+# lines: 1627,1628,1629,1630,1631,1632,1633,1634,1635,1636,1637,1638,1639,1640,1641,1652,1653,1654,1655,1656
+# note: create request: env is the only per-child launch overlay; no argv/extension field
+#
+ 1627| export const CreateAgentRequestMessageSchema = z.object({
+ 1628|     type: z.literal("create_agent_request"),
+ 1629|     // Legacy create_agent_request uses a separate initial-message receipt when keyed.
+ 1630|     idempotencyKey: z.string().min(1).max(512).optional(),
+ 1631|     config: AgentSessionConfigSchema,
+ 1632|     env: z.record(z.string(), z.string()).optional(),
+ 1633|     workspaceId: z.string().optional(),
+ 1634|     // Optional caller context lets managed CLI invocations use the same daemon-owned
+ 1635|     // workspace and parentage policy as agent-scoped MCP creation.
+ 1636|     callerAgentId: z.string().optional(),
+ 1637|     worktreeName: z.string().optional(),
+ 1638|     initialPrompt: z.string().optional(),
+ 1639|     clientMessageId: z.string().optional(),
+ 1640|     outputSchema: z.record(z.string(), z.unknown()).optional(),
+ 1641|     images: z.array(ImageAttachmentSchema).optional(),
+ 1652|     // Omitted on agent-scoped creation, the caller agent's own value applies.
+ 1653|     background: z.boolean().optional(),
+ 1654|     labels: z.record(z.string(), z.string()).default({}),
+ 1655|     metadata: EntityMetadataSchema.optional(),
+ 1656|     requestId: z.string(),

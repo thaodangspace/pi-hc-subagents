@@ -1,0 +1,10 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/extensions/host.js
+# source-sha256: 3050581c768dccffc5baf78b30b0f28947c4bf0513098fb85612ca668c745773
+# source-bytes: 7762
+# lines: 36,37,38
+# note: child session following is observation only and never gates a turn
+#
+   36|             const events = await follower.reader.readNew();
+   37|             for (const event of events) {
+   38|                 this.onFollowEvent?.({ type: "provider_subagent", provider: "pi", event });

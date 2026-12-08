@@ -1,0 +1,27 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/create-agent/create.js
+# source-sha256: fb0c98f355f7378122e7b1e9880268d44743a5e63de8b1de3dd79460fd8016c0
+# source-bytes: 14936
+# lines: 96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115
+# note: session-kind creation opts into approveProjectResources = true
+#
+   96|         }));
+   97|     const hasPromptContent = Array.isArray(prompt) ? prompt.length > 0 : prompt.length > 0;
+   98|     const clientMessageId = normalizeClientMessageId(input.clientMessageId);
+   99|     const runOptions = input.outputSchema || clientMessageId
+  100|         ? {
+  101|             ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
+  102|             ...(clientMessageId ? { clientMessageId } : {}),
+  103|         }
+  104|         : undefined;
+  105|     const workspaceId = input.workspaceId;
+  106|     return {
+  107|         config: sessionConfig,
+  108|         createOptions: {
+  109|             approveProjectResources: true,
+  110|             labels: input.labels,
+  111|             metadata: input.metadata,
+  112|             initialPrompt: trimmedPrompt,
+  113|             env: input.env,
+  114|             initialTitle: input.provisionalTitle,
+  115|             // Paseo never persists an internal agent, so nothing could resume its

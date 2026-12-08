@@ -1,0 +1,27 @@
+# extracted verbatim from Paseo 0.19.3 app.asar (Apache-2.0, github.com/getpaseo/paseo)
+# source: /node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/agent.js
+# source-sha256: f41808480ce09f6b29ccc9691ae60ccc750b90a443a5b3e82454ac7524e66079
+# source-bytes: 101202
+# lines: 36,47,48,49,50,51,52,53,87,88,89,90,91,92,93,94,95,96,97,98
+# note: provider trust flag, strict providerOptions, PI_CAPABILITIES (no tool allowlist, no exact MCP preapproval)
+#
+   36| const PI_PROJECT_TRUST_ARGS = ["--approve"];
+   47| export const PiProviderOptionsSchema = z
+   48|     .object({
+   49|     sessionDir: z.string().min(1).optional(),
+   50|     rpcTimeoutMs: z.number().int().positive().default(DEFAULT_PI_RPC_TIMEOUT_MS),
+   51|     extensionTimeoutMs: z.number().int().positive().default(DEFAULT_PI_EXTENSION_RESULT_TIMEOUT_MS),
+   52| })
+   53|     .strict();
+   87| const PI_CAPABILITIES = {
+   88|     supportsStreaming: true,
+   89|     supportsSessionPersistence: true,
+   90|     supportsSessionListing: true,
+   91|     supportsDynamicModes: true,
+   92|     supportsMcpServers: false,
+   93|     supportsReasoningStream: true,
+   94|     supportsToolInvocations: true,
+   95|     supportsRewindConversation: true,
+   96|     supportsRewindFiles: false,
+   97|     supportsRewindBoth: false,
+   98| };
