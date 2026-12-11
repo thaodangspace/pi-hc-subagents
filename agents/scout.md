@@ -1,6 +1,6 @@
 ---
 name: scout
-description: Read-only codebase scout. Use for locating code, tracing call sites, and summarizing structure.
+description: Locate local code and trace call sites.
 tools: read, grep, find, ls
 access: read-only
 ---

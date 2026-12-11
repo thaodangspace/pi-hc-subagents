@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only code review. Use for finding bugs, risks, and missing tests without changing files.
+description: Review changes for bugs, risks, and missing tests.
 tools: read, grep, find, ls
 access: read-only
 ---

@@ -90,5 +90,7 @@ test("subagent tool guidelines point to the registered names, not the legacy nam
   assert.match(spawn, /\binteractive_subagent\b/);
   assert.match(spawn, /\binteractive_subagent_control\b/);
   assert.match(control, /\binteractive_subagent_control\b/);
+  assert.doesNotMatch(spawn, /sleeping or polling/);
+  assert.match(control, /wait or result instead of sleeping or polling/);
   assert.doesNotMatch(`${spawn}\n${control}`, /\bhc_subagent(?:_control)?\b/);
 });

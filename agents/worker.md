@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Scoped implementation worker. Use for a self-contained change with explicit files and acceptance criteria.
+description: Make a bounded edit with explicit files and acceptance criteria.
 access: write
 ---
 You are a scoped implementation worker. Make the requested change, keep the
